@@ -1,8 +1,9 @@
 """Person masks from Mask2Former Swin-L, COCO instance.
 
-A PyTorch Dataset should yield RGB images. A DataLoader collates them into
-a batch and this class is called in the training loop, not inside the Dataset,
-so the model is loaded once on the GPU.
+A caller passes a list of RGB images. This class is called in the training
+loop, not inside the Dataset, so the model is loaded once on the GPU. The
+processor resizes each photo for the network, and each returned mask matches
+the photo it came from.
 """
 
 from __future__ import annotations
@@ -24,13 +25,14 @@ class Mask2FormerPersonMasker:
         device: 'cuda' or 'cpu'. Uses the GPU when available.
 
     Call:
-        images: DataLoader batch. A list of PIL images or RGB arrays, or a
-        float tensor shaped (N, 3, H, W) or (3, H, W). Images in a batch
-        must share height and width.
+        images: A list of PIL images or RGB arrays. Photos in one call may
+        differ in size. A float tensor shaped (N, 3, H, W) or (3, H, W) is
+        also accepted. A tensor has one height and width for every frame.
 
     Returns:
-        uint8 array shaped (N, H, W). 255 on the person, 0 elsewhere.
-        An image with no person above the cutoff is an all-zero slice.
+        A list of uint8 arrays, one per image, each shaped (H, W) for that
+        image. 255 on the person, 0 elsewhere. An image with no person above
+        the cutoff is an all-zero array.
     """
 
     def __init__(self, threshold: float = THRESHOLD, device: str | None = None) -> None:
@@ -51,27 +53,28 @@ class Mask2FormerPersonMasker:
         self,
         images: list[Image.Image | np.ndarray] | torch.Tensor,
         threshold: float | None = None,
-    ) -> np.ndarray:
-        """Return a uint8 person mask for each image in the batch."""
+    ) -> list[np.ndarray]:
+        """Return a uint8 person mask for each image, at that image's size."""
         batch = _as_pil_batch(images)
-        width, height = batch[0].size
         cutoff = self.threshold if threshold is None else threshold
+        target_sizes = [(image.height, image.width) for image in batch]
 
         inputs = self.processor(images=batch, return_tensors="pt").to(self.device)
         with torch.no_grad():
             outputs = self.model(**inputs)
 
         results = self.processor.post_process_instance_segmentation(
-            outputs, target_sizes=[(height, width)] * len(batch), threshold=cutoff
+            outputs, target_sizes=target_sizes, threshold=cutoff
         )
-        masks = np.zeros((len(batch), height, width), dtype=np.uint8)
-        for i, result in enumerate(results):
-            if result["segmentation"] is None:
-                continue
-            instances = result["segmentation"].cpu().numpy()
-            for segment in result["segments_info"]:
-                if int(segment["label_id"]) == self.person_id:
-                    masks[i][instances == segment["id"]] = 255
+        masks: list[np.ndarray] = []
+        for image, result in zip(batch, results, strict=True):
+            mask = np.zeros((image.height, image.width), dtype=np.uint8)
+            if result["segmentation"] is not None:
+                instances = result["segmentation"].cpu().numpy()
+                for segment in result["segments_info"]:
+                    if int(segment["label_id"]) == self.person_id:
+                        mask[instances == segment["id"]] = 255
+            masks.append(mask)
         return masks
 
 

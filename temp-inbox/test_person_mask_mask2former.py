@@ -1,8 +1,9 @@
 """Tests for the Mask2Former person masker that never load the model.
 
 Mask2Former Swin-L is mocked at the Hugging Face boundary. Image fixtures
-come from the local InstaPose drop when it is present. Point
-INSTAPOSE_IMAGE_DIR at a directory of images to override the default path.
+come from the local datasets root. InstaPose is stored there as
+instapose_img_247k_part_* folders. Set DSCI535_DATASETS to move the root,
+or INSTAPOSE_IMAGE_DIR to point at one image folder.
 """
 
 from __future__ import annotations
@@ -40,21 +41,32 @@ _ensure_transformers_importable()
 
 import person_mask_mask2former as person_mask  # noqa: E402
 
-_DEFAULT_INSTAPOSE = Path(
-    r"C:\Users\jesse_ccn\Documents\Rice University\DSCI 535"
-    r"\Datasets\instapose_img_247k_part_01"
+_DATASETS_ROOT = Path(
+    r"C:\Users\jesse_ccn\Documents\Rice University\DSCI 535\Datasets"
 )
 _IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")
 
 
+def _datasets_root() -> Path:
+    """Return the local course datasets directory."""
+    raw = os.environ.get("DSCI535_DATASETS")
+    return Path(raw) if raw else _DATASETS_ROOT
+
+
 def _instapose_dir() -> Path | None:
-    """Return a local InstaPose image directory, if one is on disk."""
-    raw = os.environ.get("INSTAPOSE_IMAGE_DIR")
-    candidates = [Path(raw)] if raw else []
-    candidates.append(_DEFAULT_INSTAPOSE)
-    for candidate in candidates:
-        if _first_images(candidate, count=1):
-            return candidate
+    """Return one local InstaPose image directory, if any part is on disk."""
+    override = os.environ.get("INSTAPOSE_IMAGE_DIR")
+    if override:
+        path = Path(override)
+        return path if _first_images(path, count=1) else None
+    root = _datasets_root()
+    if _first_images(root, count=1):
+        return root
+    if not root.is_dir():
+        return None
+    for child in sorted(path for path in root.iterdir() if path.is_dir()):
+        if _first_images(child, count=1):
+            return child
     return None
 
 
@@ -140,16 +152,15 @@ def test_only_person_instances_are_painted() -> None:
 
     expected = np.array(
         [
-            [
-                [0, 255, 255, 0],
-                [0, 255, 255, 0],
-                [255, 255, 0, 0],
-                [255, 255, 0, 0],
-            ]
+            [0, 255, 255, 0],
+            [0, 255, 255, 0],
+            [255, 255, 0, 0],
+            [255, 255, 0, 0],
         ],
         dtype=np.uint8,
     )
-    np.testing.assert_array_equal(masks, expected)
+    assert len(masks) == 1
+    np.testing.assert_array_equal(masks[0], expected)
     assert model.call_count == 1
     postprocess = processor.post_process_instance_segmentation
     postprocess.assert_called_once_with(
@@ -176,8 +187,10 @@ def test_image_with_no_person_is_an_empty_mask() -> None:
 
     masks = masker(images)
 
-    assert masks.dtype == np.uint8
-    np.testing.assert_array_equal(masks, np.zeros((2, 3, 5), dtype=np.uint8))
+    assert [mask.shape for mask in masks] == [(3, 5), (3, 5)]
+    assert all(mask.dtype == np.uint8 for mask in masks)
+    np.testing.assert_array_equal(masks[0], np.zeros((3, 5), dtype=np.uint8))
+    np.testing.assert_array_equal(masks[1], np.zeros((3, 5), dtype=np.uint8))
 
 
 def test_default_threshold_is_forwarded() -> None:
@@ -187,7 +200,7 @@ def test_default_threshold_is_forwarded() -> None:
 
     masks = masker([image])
 
-    assert masks.shape == (1, 2, 6)
+    assert masks[0].shape == (2, 6)
     processor.post_process_instance_segmentation.assert_called_once_with(
         masker.model.return_value,
         target_sizes=[(2, 6)],
@@ -253,7 +266,7 @@ def test_uint8_numpy_batch_reaches_the_processor() -> None:
 
     masks = masker([frame, frame])
 
-    assert masks.shape == (2, 5, 7)
+    assert [mask.shape for mask in masks] == [(5, 7), (5, 7)]
     sent = processor.call_args.kwargs["images"]
     assert processor.call_args.kwargs["return_tensors"] == "pt"
     assert len(sent) == 2
@@ -268,7 +281,7 @@ def test_single_numpy_image_is_wrapped_as_a_batch() -> None:
 
     masks = masker(frame)
 
-    assert masks.shape == (1, 4, 3)
+    assert masks[0].shape == (4, 3)
     sent = processor.call_args.kwargs["images"]
     assert len(sent) == 1
     np.testing.assert_array_equal(np.asarray(sent[0]), frame)
@@ -282,7 +295,7 @@ def test_float_tensor_is_scaled_to_rgb() -> None:
 
     masks = masker(frame)
 
-    assert masks.shape == (1, 4, 6)
+    assert masks[0].shape == (4, 6)
     sent = processor.call_args.kwargs["images"][0]
     assert sent.mode == "RGB"
     assert sent.size == (6, 4)
@@ -298,7 +311,7 @@ def test_single_chw_tensor_is_batched() -> None:
 
     masks = masker(frame)
 
-    assert masks.shape == (1, 4, 6)
+    assert masks[0].shape == (4, 6)
     pixels = np.asarray(processor.call_args.kwargs["images"][0])
     assert pixels.shape == (4, 6, 3)
     assert int(pixels[:, :, 0].min()) == 255
@@ -312,7 +325,7 @@ def test_grayscale_pil_is_converted_to_rgb() -> None:
 
     masks = masker([image])
 
-    assert masks.shape == (1, 4, 6)
+    assert masks[0].shape == (4, 6)
     sent = processor.call_args.kwargs["images"][0]
     assert sent.mode == "RGB"
     assert sent.size == (6, 4)
@@ -342,22 +355,56 @@ def test_missing_person_label_raises() -> None:
         person_mask.Mask2FormerPersonMasker(device="cpu")
 
 
+def test_mixed_sizes_keep_one_forward_and_separate_masks() -> None:
+    """Different photo sizes stay one model call and return one mask each."""
+    masker, processor, model = _load_masker()
+    wide = Image.new("RGB", (6, 2), (1, 1, 1))
+    tall = Image.new("RGB", (3, 5), (2, 2, 2))
+    wide_instances = torch.zeros((2, 6), dtype=torch.int64)
+    wide_instances[:, 1:3] = 1
+    tall_instances = torch.zeros((5, 3), dtype=torch.int64)
+    tall_instances[0:2, :] = 4
+    processor.post_process_instance_segmentation.return_value = [
+        {
+            "segmentation": wide_instances,
+            "segments_info": [{"id": 1, "label_id": 0, "score": 0.9}],
+        },
+        {
+            "segmentation": tall_instances,
+            "segments_info": [{"id": 4, "label_id": 0, "score": 0.8}],
+        },
+    ]
+
+    masks = masker([wide, tall])
+
+    assert model.call_count == 1
+    assert [mask.shape for mask in masks] == [(2, 6), (5, 3)]
+    assert int(masks[0][:, 1:3].min()) == 255
+    assert int(masks[0][:, 0].max()) == 0
+    assert int(masks[1][0:2].min()) == 255
+    assert int(masks[1][2:].max()) == 0
+    processor.post_process_instance_segmentation.assert_called_once_with(
+        model.return_value,
+        target_sizes=[(2, 6), (5, 3)],
+        threshold=person_mask.THRESHOLD,
+    )
+
+
 def test_local_instapose_images_keep_their_spatial_size() -> None:
     """Real dataset images pass through. The segmenter stays mocked."""
     directory = _instapose_dir()
     if directory is None:
         pytest.skip(
-            "No local InstaPose images. Set INSTAPOSE_IMAGE_DIR to a folder of "
-            "jpg or png files."
+            "No local InstaPose images under "
+            f"{_datasets_root()}. Set DSCI535_DATASETS or INSTAPOSE_IMAGE_DIR."
         )
     paths = _first_images(directory, count=2)
     if len(paths) < 2:
         pytest.skip("Need at least two images in the InstaPose directory.")
 
     opened = [Image.open(path).convert("RGB") for path in paths]
-    width, height = opened[0].size
-    batch = [image.resize((width, height)) for image in opened]
     masker, processor, _model = _load_masker()
+    width, height = opened[0].size
     top, bottom = height // 4, max(height // 4 + 1, (height * 3) // 4)
     left, right = width // 4, max(width // 4 + 1, (width * 3) // 4)
     segmentation = torch.zeros((height, width), dtype=torch.int64)
@@ -370,15 +417,22 @@ def test_local_instapose_images_keep_their_spatial_size() -> None:
         {"segmentation": None, "segments_info": []},
     ]
 
-    masks = masker(batch)
+    masks = masker(opened)
 
-    assert masks.shape == (2, height, width)
-    assert masks.dtype == np.uint8
+    assert [mask.shape for mask in masks] == [
+        (image.height, image.width) for image in opened
+    ]
+    assert all(mask.dtype == np.uint8 for mask in masks)
     assert int(masks[1].max()) == 0
     sent = processor.call_args.kwargs["images"]
-    assert [image.size for image in sent] == [(width, height), (width, height)]
-    np.testing.assert_array_equal(np.asarray(sent[0]), np.asarray(batch[0]))
+    assert [image.size for image in sent] == [image.size for image in opened]
+    processor.post_process_instance_segmentation.assert_called_once_with(
+        masker.model.return_value,
+        target_sizes=[(image.height, image.width) for image in opened],
+        threshold=person_mask.THRESHOLD,
+    )
+    np.testing.assert_array_equal(np.asarray(sent[0]), np.asarray(opened[0]))
     np.testing.assert_array_equal(
-        masks[0, top:bottom, left:right],
+        masks[0][top:bottom, left:right],
         np.full((bottom - top, right - left), 255, dtype=np.uint8),
     )
