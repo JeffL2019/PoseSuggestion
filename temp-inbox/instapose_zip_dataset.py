@@ -1,10 +1,10 @@
 """Batches of JPEGs streamed from the InstaPose zip shards.
 
-The shards live in the public Hugging Face dataset
-``JeffL2019/D2KPoseDataset``. One shard is downloaded at a time. JPEGs are
-decoded into the open batch, then that shard is deleted before the next
-download. A batch that starts at the end of one shard finishes with photos
-from the next shard.
+The shards are the Hugging Face dataset ``JeffL2019/D2KPoseDataset``. One
+shard is downloaded at a time, its JPEGs are decoded into the open batch,
+and the shard is deleted before the next download. A batch that starts at
+the end of one shard finishes with photos from the next shard. The Hub
+client reads ``HF_TOKEN`` from the environment when it is set.
 """
 
 from __future__ import annotations
@@ -25,7 +25,14 @@ _JPEG_SUFFIXES = {".jpg", ".jpeg"}
 
 
 class InstaPoseBatch(TypedDict):
-    """One batch of photos from the InstaPose zip shards."""
+    """One finished batch of InstaPose photos.
+
+    Attributes:
+        image: RGB photos at the size stored in each JPEG.
+        name: JPEG filename for each photo, in the same order as ``image``.
+        part: Shard stem for each photo, such as
+            ``instapose_img_247k_part_01``, in the same order as ``image``.
+    """
 
     image: list[Image.Image]
     name: list[str]
@@ -45,7 +52,10 @@ def _jpeg_members(archive: zipfile.ZipFile) -> list[str]:
 
 
 def _read_jpeg(archive: zipfile.ZipFile, member: str) -> Image.Image:
-    """Decode one JPEG into an RGB image that no longer needs the zip."""
+    """Decode one JPEG into an RGB image independent of the archive.
+
+    ``Image.load`` copies the pixels before the archive entry is closed.
+    """
     with archive.open(member) as raw:
         with Image.open(raw) as image:
             image.load()
@@ -53,7 +63,7 @@ def _read_jpeg(archive: zipfile.ZipFile, member: str) -> Image.Image:
 
 
 def _seal(pending: list[tuple[Image.Image, str, str]]) -> InstaPoseBatch:
-    """Turn pending photos into a batch and leave the pending list behind."""
+    """Copy the pending photos into one batch dict."""
     return {
         "image": [image for image, _name, _part in pending],
         "name": [name for _image, name, _part in pending],
@@ -62,18 +72,22 @@ def _seal(pending: list[tuple[Image.Image, str, str]]) -> InstaPoseBatch:
 
 
 class InstaPoseZipDataset(IterableDataset[InstaPoseBatch]):
-    """Iterable batches of JPEGs from the InstaPose Hugging Face zip shards.
+    """Finished batches from the InstaPose zip shards on Hugging Face.
 
-    Args:
-        batch_size: How many photos to put in a batch. The last batch can
-            be shorter when the repo runs out.
+    Photos keep the JPEG size. When a shard ends before the batch is full,
+    the next shard completes it. That first shard is deleted before the
+    next download starts.
 
-    Each step yields one batch. Photos keep the width and height stored in
-    the JPEG. ``part`` is the shard stem, for example
-    ``instapose_img_247k_part_01``.
+    Attributes:
+        batch_size: Photos per batch. The last batch can be shorter.
     """
 
     def __init__(self, batch_size: int = 8) -> None:
+        """Set how many photos each batch holds.
+
+        Args:
+            batch_size: Photos per batch. Must be an integer of at least 1.
+        """
         if isinstance(batch_size, bool) or not isinstance(batch_size, int):
             raise ValueError(f"batch_size must be an int. Got {batch_size!r}.")
         if batch_size < 1:
@@ -82,6 +96,12 @@ class InstaPoseZipDataset(IterableDataset[InstaPoseBatch]):
         self.batch_size = batch_size
 
     def __iter__(self) -> Iterator[InstaPoseBatch]:
+        """Yield batches in shard order.
+
+        Yields:
+            An :class:`InstaPoseBatch`. A batch may contain the tail of one
+            shard and the head of the next. Photos keep their JPEG size.
+        """
         shard_names = sorted(
             name
             for name in list_repo_files(REPO_ID, repo_type=REPO_TYPE)
@@ -89,6 +109,7 @@ class InstaPoseZipDataset(IterableDataset[InstaPoseBatch]):
         )
         pending: list[tuple[Image.Image, str, str]] = []
         for filename in shard_names:
+            # Removed when this shard is exhausted, before the next download.
             with tempfile.TemporaryDirectory(prefix="instapose-zip-") as shard_dir:
                 downloaded = hf_hub_download(
                     REPO_ID,
@@ -113,19 +134,25 @@ class InstaPoseZipDataset(IterableDataset[InstaPoseBatch]):
 
 
 def _return_batch(batch: InstaPoseBatch) -> InstaPoseBatch:
-    """Return a batch the dataset already sealed."""
+    """Return a batch the dataset already built.
+
+    With ``batch_size=None`` the DataLoader still calls this on each yielded
+    item. Collating again would nest the batch.
+    """
     return batch
 
 
 def instapose_zip_loader(batch_size: int = 8) -> DataLoader[InstaPoseBatch]:
-    """Return a loader whose steps are batches from :class:`InstaPoseZipDataset`.
+    """Return a loader of finished batches from :class:`InstaPoseZipDataset`.
+
+    The dataset already groups photos, so the loader does not group them
+    again. One worker keeps the download to a single shard at a time.
 
     Args:
-        batch_size: How many photos to put in a batch.
+        batch_size: Photos per batch.
 
     Returns:
-        A ``DataLoader`` that yields each batch dict as the dataset built it.
-        Workers stay at 0 so a single process downloads one shard at a time.
+        A ``DataLoader`` whose steps are :class:`InstaPoseBatch` dicts.
     """
     dataset = InstaPoseZipDataset(batch_size=batch_size)
     return DataLoader(

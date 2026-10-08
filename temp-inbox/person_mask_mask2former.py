@@ -1,9 +1,6 @@
-"""Person masks from Mask2Former Swin-L, COCO instance.
+"""Person masks from Mask2Former Swin-L, COCO instance segmentation.
 
-A caller passes a list of RGB images. This class is called in the training
-loop, not inside the Dataset, so the model is loaded once on the GPU. The
-processor resizes each photo for the network, and each returned mask matches
-the photo it came from.
+The public entry point takes the ``image`` list from an InstaPose batch.
 """
 
 from __future__ import annotations
@@ -18,24 +15,24 @@ THRESHOLD = 0.5
 
 
 class Mask2FormerPersonMasker:
-    """Mask the person in a batch of RGB images with Mask2Former Swin-L.
+    """Person masks for an InstaPose image list.
 
-    Args:
-        threshold: Instance score cutoff. Default 0.5.
-        device: 'cuda' or 'cpu'. Uses the GPU when available.
+    The weights load once and stay loaded for later calls. Each mask uses
+    the size of its own photo, so one call may mix heights and widths.
 
-    Call:
-        images: A list of PIL images or RGB arrays. Photos in one call may
-        differ in size. A float tensor shaped (N, 3, H, W) or (3, H, W) is
-        also accepted. A tensor has one height and width for every frame.
-
-    Returns:
-        A list of uint8 arrays, one per image, each shaped (H, W) for that
-        image. 255 on the person, 0 elsewhere. An image with no person above
-        the cutoff is an all-zero array.
+    Attributes:
+        threshold: Instance score cutoff.
+        device: ``cuda`` or ``cpu``.
     """
 
     def __init__(self, threshold: float = THRESHOLD, device: str | None = None) -> None:
+        """Load Mask2Former Swin-L.
+
+        Args:
+            threshold: Instance score cutoff. Defaults to 0.5.
+            device: ``cuda`` or ``cpu``. The GPU is used when this is omitted
+                and CUDA is available.
+        """
         self.threshold = threshold
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.processor = AutoImageProcessor.from_pretrained(MODEL_ID)
@@ -51,15 +48,27 @@ class Mask2FormerPersonMasker:
 
     def __call__(
         self,
-        images: list[Image.Image | np.ndarray] | torch.Tensor,
+        images: list[Image.Image],
         threshold: float | None = None,
     ) -> list[np.ndarray]:
-        """Return a uint8 person mask for each image, at that image's size."""
-        batch = _as_pil_batch(images)
-        cutoff = self.threshold if threshold is None else threshold
-        target_sizes = [(image.height, image.width) for image in batch]
+        """Return one person mask per image, at that image's size.
 
-        inputs = self.processor(images=batch, return_tensors="pt").to(self.device)
+        The processor resizes each photo for the network. Each mask is then
+        mapped back to its photo's height and width. 255 is the person and
+        0 is the background.
+
+        Args:
+            images: RGB PIL images from an InstaPose batch. Sizes may differ.
+            threshold: Score cutoff for this call. Defaults to the cutoff
+                stored on this instance.
+
+        Returns:
+            One uint8 array per image, shaped ``(height, width)`` for that
+            photo. An image with no person above the cutoff is all zeros.
+        """
+        cutoff = self.threshold if threshold is None else threshold
+        target_sizes = [(image.height, image.width) for image in images]
+        inputs = self.processor(images=images, return_tensors="pt").to(self.device)
         with torch.no_grad():
             outputs = self.model(**inputs)
 
@@ -67,7 +76,7 @@ class Mask2FormerPersonMasker:
             outputs, target_sizes=target_sizes, threshold=cutoff
         )
         masks: list[np.ndarray] = []
-        for image, result in zip(batch, results, strict=True):
+        for image, result in zip(images, results, strict=True):
             mask = np.zeros((image.height, image.width), dtype=np.uint8)
             if result["segmentation"] is not None:
                 instances = result["segmentation"].cpu().numpy()
@@ -76,22 +85,3 @@ class Mask2FormerPersonMasker:
                         mask[instances == segment["id"]] = 255
             masks.append(mask)
         return masks
-
-
-def _as_pil_batch(
-    images: list[Image.Image | np.ndarray] | torch.Tensor,
-) -> list[Image.Image]:
-    if isinstance(images, torch.Tensor):
-        if images.ndim == 3:
-            images = images.unsqueeze(0)
-        arrays = images.detach().cpu().permute(0, 2, 3, 1).numpy()
-        if arrays.dtype != np.uint8:
-            arrays = arrays.clip(0, 1) * 255 if arrays.max() <= 1 else arrays
-            arrays = arrays.astype(np.uint8)
-        return [Image.fromarray(frame).convert("RGB") for frame in arrays]
-    if isinstance(images, (Image.Image, np.ndarray)):
-        images = [images]
-    return [
-        Image.fromarray(image).convert("RGB") if isinstance(image, np.ndarray) else image.convert("RGB")
-        for image in images
-    ]
