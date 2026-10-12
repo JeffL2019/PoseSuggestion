@@ -1,4 +1,4 @@
-"""Step 2 — turn raw landmarks into comparable 44-number pose vectors.
+"""Step 2: turn raw landmarks into comparable 44-number pose vectors.
 
 Raw coordinates say where the subject stood and how close the camera was.
 Neither describes the pose, so three moves strip them out: put the hips at the
@@ -35,7 +35,7 @@ def normalize(data_root):
     index = index[found].reset_index(drop=True)
     print(f"{len(index)} with a pose detected")
 
-    # x and y only. MediaPipe's z is guessed depth and too noisy to use.
+    # x and y only. MediaPipe's z is for depth and that is not needed.
     points = normalize_poses(landmarks[:, :, :2])
 
     # Drop the face landmarks and flatten each pose to 44 numbers.

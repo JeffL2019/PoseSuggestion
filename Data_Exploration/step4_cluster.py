@@ -12,7 +12,7 @@ from common import draw_pose, find_image, load_poses, out_dir, save_fig
 # photos shown per cluster
 EXAMPLES = 5
 
-def cluster(data_root, k=10):
+def cluster(data_root, k=12):
     """Fit k-means, then draw each group's average pose and nearest photos."""
     X, index = load_poses(data_root)
     print(f"clustering {len(X)} poses into {k} groups")
