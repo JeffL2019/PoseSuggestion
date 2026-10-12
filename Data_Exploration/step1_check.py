@@ -1,4 +1,4 @@
-"""Step 1 — confirm the extracted landmark files are all there and readable."""
+"""Step 1: confirm the extracted landmark files are all there and readable."""
 import numpy as np
 import pandas as pd
 

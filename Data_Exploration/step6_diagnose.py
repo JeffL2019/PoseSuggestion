@@ -1,4 +1,4 @@
-"""Step 6 — check the numbers against the actual photographs.
+"""Step 6: check the numbers against the actual photographs.
 
 The upright/low threshold was wrong once already, so this step puts source
 photos next to their extracted skeletons to confirm the labels are right.
@@ -12,7 +12,8 @@ from PIL import Image
 from common import (POSTURE_THRESHOLD, draw_pose, find_image, knee_drop,
                     load_poses, save_fig)
 
-EXAMPLES = 8      # photos shown across the knee-drop range
+# number of photos shown across the knee-drop range
+EXAMPLES = 8
 
 
 def diagnose(data_root):
@@ -26,7 +27,7 @@ def diagnose(data_root):
 
     order = np.argsort(drop)
 
-    # Histogram, with sample skeletons from across the range beneath it.
+    # Histogram with sample skeletons
     fig = plt.figure(figsize=(14, 8))
     grid = fig.add_gridspec(3, 6, height_ratios=[1.3, 1, 1])
 
@@ -46,7 +47,7 @@ def diagnose(data_root):
     plt.tight_layout()
     save_fig(fig, "knee_drop_check.png")
 
-    # Photos above, their skeletons below.
+    # Photos and their skeletons
     fig, axes = plt.subplots(2, EXAMPLES, figsize=(2.1 * EXAMPLES, 5.6))
     for col, fraction in enumerate(np.linspace(0.01, 0.99, EXAMPLES)):
         i = order[int(len(order) * fraction)]
