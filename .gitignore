@@ -3,3 +3,4 @@ venv/
 .DS_Store
 .Rhistory
 /.vscode
+__pycache__/
