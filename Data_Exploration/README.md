@@ -3,8 +3,8 @@
 Six steps, one file each. Run from the repo root:
 
 ```bash
-python main.py "data/274k"        # uses default k=12
-python main.py "data/274k" 8      # k=8
+python data_exploration_main.py "data/274k"        # uses default k=12
+python data_exploration_main.py "data/274k" 8      # k=8
 ```
 
 Figures land in `Data_Exploration/figures/`. Data stays on the drive.
