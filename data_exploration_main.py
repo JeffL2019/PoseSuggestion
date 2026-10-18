@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Runs the six exploration steps in order.
 
-    python main.py "/Volumes/T7 Shield/274k"        # k=12
-    python main.py "/Volumes/T7 Shield/274k" 8      # k=8
+    python main.py "data/274k"        # k=12
+    python main.py "data/274k" 8      # k=8
 """
 import sys
 from pathlib import Path
@@ -20,7 +20,7 @@ from step6_diagnose import diagnose
 def run(data_root=None, k=12):
     """Run all six steps. data_root is the folder holding the image parts."""
     if data_root is None:
-        print('Give the data path, e.g. run("/Volumes/T7 Shield/274k")')
+        print('Give the data path, e.g. run("data/274k")')
         return
 
     print("\n===== step 1: check =====")
