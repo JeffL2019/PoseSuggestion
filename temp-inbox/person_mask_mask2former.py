@@ -1,6 +1,6 @@
 """Person masks from Mask2Former Swin-L, COCO instance segmentation.
 
-The public entry point takes the ``image`` list from an InstaPose batch.
+The public entry point takes the image list from an InstaPose batch.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ class Mask2FormerPersonMasker:
 
     Attributes:
         threshold: Instance score cutoff.
-        device: ``cuda`` or ``cpu``.
+        device: cuda or cpu.
     """
 
     def __init__(self, threshold: float = THRESHOLD, device: str | None = None) -> None:
@@ -30,7 +30,7 @@ class Mask2FormerPersonMasker:
 
         Args:
             threshold: Instance score cutoff. Defaults to 0.5.
-            device: ``cuda`` or ``cpu``. The GPU is used when this is omitted
+            device: cuda or cpu. The GPU is used when this is omitted
                 and CUDA is available.
         """
         self.threshold = threshold
@@ -63,7 +63,7 @@ class Mask2FormerPersonMasker:
                 stored on this instance.
 
         Returns:
-            One uint8 array per image, shaped ``(height, width)`` for that
+            One uint8 array per image, shaped (height, width) for that
             photo. An image with no person above the cutoff is all zeros.
         """
         cutoff = self.threshold if threshold is None else threshold

@@ -27,7 +27,7 @@ def _matrix() -> np.ndarray:
 
 
 def _save_embeddings(directory: Path) -> Path:
-    """Write a scene-embeddings npz for ``_matrix``."""
+    """Write a scene-embeddings npz for the rows from _matrix."""
     path = directory / "embeddings.npz"
     np.savez(
         path,

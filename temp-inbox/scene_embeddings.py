@@ -1,9 +1,8 @@
 """ViT-L/16 embeddings for inpainted InstaPose scenes.
 
-The input is the batch dict inpainting returns, which is an
-:class:`~instapose_zip_dataset.InstaPoseBatch`: ``image``, ``name``, and
-``part``. Photos stay at their JPEG size. The real ViT-L/16 weights load
-only when :class:`VitL16SceneEmbedder` is constructed.
+The input is the batch dict inpainting returns: image, name, and part.
+Photos stay at their JPEG size. The real ViT-L/16 weights load only when
+VitL16SceneEmbedder is constructed.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ SceneEmbedder = Callable[[list[Image.Image]], torch.Tensor]
 
 
 def _resized_size(width: int, height: int, shorter: int) -> tuple[int, int]:
-    """Return the size after matching the shorter side to ``shorter``.
+    """Return the size after matching the shorter side to the given length.
 
     Args:
         width: Photo width.
@@ -36,8 +35,8 @@ def _resized_size(width: int, height: int, shorter: int) -> tuple[int, int]:
         shorter: Length of the shorter side after resizing.
 
     Returns:
-        ``(width, height)`` after the resize. The longer side is truncated
-        the way torchvision ``Resize(int)`` truncates it.
+        Width and height after the resize. The longer side is truncated
+        the way torchvision Resize does when it is given one integer.
     """
     if width <= height:
         return shorter, int(shorter * height / width)
@@ -55,7 +54,7 @@ def vit_l16_input(image: Image.Image) -> torch.Tensor:
         image: An RGB photo.
 
     Returns:
-        A float tensor of shape ``(3, 224, 224)``.
+        A float tensor of shape (3, 224, 224).
     """
     rgb = image.convert("RGB")
     resized = rgb.resize(
@@ -77,7 +76,7 @@ def vit_l16_input(image: Image.Image) -> torch.Tensor:
 def _batch_fields(
     batch: Mapping[str, Any],
 ) -> tuple[list[Image.Image], list[str], list[str]]:
-    """Return ``image``, ``name``, and ``part`` when they align.
+    """Return image, name, and part when they align.
 
     Args:
         batch: One inpainting step.
@@ -117,10 +116,10 @@ def _rows(embedded: torch.Tensor, count: int) -> torch.Tensor:
         count: Photos in that batch.
 
     Returns:
-        A detached CPU tensor of shape ``(count, 1024)``.
+        A detached CPU tensor of shape (count, 1024).
 
     Raises:
-        ValueError: ``embedded`` is not that tensor.
+        ValueError: The embedder output is not that tensor.
     """
     if not isinstance(embedded, torch.Tensor):
         raise ValueError(
@@ -138,10 +137,10 @@ def _rows(embedded: torch.Tensor, count: int) -> torch.Tensor:
 class VitL16SceneEmbedder:
     """ViT-L/16 scene embedder used by InstaPose.
 
-    Loads torchvision ``vit_l_16`` with ``IMAGENET1K_V1``. That is the
+    Loads torchvision vit_l_16 with the IMAGENET1K_V1 weights. That is the
     ImageNet-1K ViT-L/16 checkpoint, about 304 million parameters, trained
     at 224x224. Constructing this class downloads those weights.
-    ``torchvision`` is imported here so importing this module does not
+    torchvision is imported here so importing this module does not
     require it.
 
     Each photo is resized on its shorter side to 242, center-cropped to
@@ -158,8 +157,8 @@ class VitL16SceneEmbedder:
         """Load ViT-L/16 ImageNet-1K weights.
 
         Args:
-            device: ``cuda``, ``cpu``, or a torch device. CUDA is used when
-                it is available and ``device`` is omitted.
+            device: cuda, cpu, or a torch device. CUDA is used when it is
+                available and device is omitted.
         """
         if device is None:
             device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -181,7 +180,7 @@ class VitL16SceneEmbedder:
                 call.
 
         Returns:
-            Class-token embeddings on CPU, shape ``(len(images), 1024)``.
+            Class-token embeddings on CPU, one 1024-d row per photo.
         """
         if not images:
             return torch.empty(0, EMBEDDING_DIM)
@@ -200,24 +199,23 @@ def embed_inpainted_scenes(
     """Embed each inpainted scene and save the matrix when the stream ends.
 
     Args:
-        batches: Inpainting steps. Each item has ``image``, ``name``, and
-            ``part`` lists of equal length. Photos stay at their JPEG size.
-            A loader from :func:`instapose_zip_dataset.instapose_zip_loader`
-            yields this same dict.
-        output_path: ``.npz`` path written after the iterator is exhausted.
+        batches: Inpainting steps. Each item has image, name, and part
+            lists of equal length. Photos stay at their JPEG size.
+            instapose_zip_loader yields this same dict.
+        output_path: npz path written after the iterator is exhausted.
             Parent folders are created.
-        embedder: Maps one batch of RGB photos to a float tensor of shape
-            ``(len(images), 1024)``.
+        embedder: Maps one batch of RGB photos to a float tensor with
+            one 1024-d row per photo.
 
     Returns:
-        The path of the written ``.npz``. ``embeddings`` is float32 of
-        shape ``(N, 1024)``. ``name`` and ``part`` each have length ``N``.
-        Row ``i`` is the embedding of ``name[i]`` from ``part[i]``.
+        The path of the written npz. embeddings is float32 of shape
+        (N, 1024). name and part each have length N. Row i is the
+        embedding of the i-th filename from the i-th shard.
 
     Raises:
-        ValueError: A batch is missing ``image``, ``name``, or ``part``,
-            the three lists differ in length, or an embedding matrix does
-            not have one 1024-d row per photo. Nothing is written.
+        ValueError: A batch is missing image, name, or part, the three
+            lists differ in length, or an embedding matrix does not have
+            one 1024-d row per photo. Nothing is written.
     """
     rows: list[torch.Tensor] = []
     names: list[str] = []

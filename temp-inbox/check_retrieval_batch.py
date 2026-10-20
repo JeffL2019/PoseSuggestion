@@ -1,8 +1,8 @@
 """Run one InstaPose batch through mask, inpaint, embed, and index lookup.
 
 The loader still downloads the first zip shard before the first batch.
-The Hub client reads ``HF_TOKEN`` from the environment when it is set.
-Set ``INPAINTER`` to ``telea`` or ``diffusion`` before running. From the
+The Hub client reads HF_TOKEN from the environment when it is set.
+Set INPAINTER to telea or diffusion before running. From the
 repo root:
 
     python temp-inbox/check_retrieval_batch.py
@@ -40,7 +40,7 @@ INDEX_DIR = _OUTPUT / "index"
 
 
 def _one_batch() -> dict[str, list]:
-    """Return the first loader batch with ``image``, ``name``, and ``part``.
+    """Return the first loader batch with image, name, and part.
 
     Returns:
         One InstaPose batch dict.
@@ -64,7 +64,7 @@ def _inpaint_telea(
         masks: One uint8 mask per photo. 255 is the person.
 
     Returns:
-        The same ``name`` and ``part`` lists, with inpainted RGB photos.
+        The same name and part lists, with inpainted RGB photos.
     """
     import cv2
     from inpainting import telea_inpaint
@@ -92,7 +92,7 @@ def _inpaint_diffusion(
         masks: One uint8 mask per photo. 255 is the person.
 
     Returns:
-        The batch dict returned by :class:`DiffusionInpainter`.
+        The batch dict returned by DiffusionInpainter.
     """
     from diffusion_inpainting import DiffusionInpainter
 
@@ -100,7 +100,7 @@ def _inpaint_diffusion(
 
 
 def _inpaint(batch: dict[str, list], masks: list[np.ndarray]) -> dict[str, list]:
-    """Inpaint with the method named by :data:`INPAINTER`.
+    """Inpaint with the method named by INPAINTER.
 
     Args:
         batch: Raw InstaPose batch.
@@ -110,7 +110,7 @@ def _inpaint(batch: dict[str, list], masks: list[np.ndarray]) -> dict[str, list]
         An inpainted batch dict.
 
     Raises:
-        ValueError: :data:`INPAINTER` is not ``telea`` or ``diffusion``.
+        ValueError: INPAINTER is not telea or diffusion.
     """
     if INPAINTER == "telea":
         return _inpaint_telea(batch, masks)
@@ -146,7 +146,7 @@ def _save_figure(
 
     Args:
         batch: The raw loader batch.
-        masks: Person masks aligned with ``batch``.
+        masks: Person masks aligned with the batch.
         inpainted: The inpainted batch.
         output_path: PNG path. Parent folders are created.
     """

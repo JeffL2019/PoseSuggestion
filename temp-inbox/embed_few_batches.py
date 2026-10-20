@@ -1,11 +1,10 @@
 """Save ViT-L/16 embeddings for a short prefix of the InstaPose stream.
 
-Uses :func:`instapose_zip_dataset.instapose_zip_loader` and
-:func:`scene_embeddings.embed_inpainted_scenes`. The run keeps a few
+Uses instapose_zip_loader and embed_inpainted_scenes. The run keeps a few
 batches and then stops. The loader still downloads the first zip shard
 before the first batch. The photos are the streamed JPEGs, and the batch
 dict is the one the embedding function reads. The Hub client reads
-``HF_TOKEN`` from the environment when it is set.
+HF_TOKEN from the environment when it is set.
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ OUTPUT_PATH = (
 def first_batches(
     batches: Iterable[InstaPoseBatch], limit: int
 ) -> Iterator[InstaPoseBatch]:
-    """Yield at most ``limit`` batches from ``batches``.
+    """Yield at most limit batches from the given stream.
 
     Args:
         batches: An inpainting-style stream. The InstaPose loader yields
@@ -41,10 +40,10 @@ def first_batches(
         limit: How many batches to keep. Must be an integer of at least 1.
 
     Yields:
-        The prefix of ``batches``.
+        The prefix of the stream.
 
     Raises:
-        ValueError: ``limit`` is not an integer of at least 1.
+        ValueError: limit is not an integer of at least 1.
     """
     if isinstance(limit, bool) or not isinstance(limit, int):
         raise ValueError(f"limit must be an int. Got {limit!r}.")

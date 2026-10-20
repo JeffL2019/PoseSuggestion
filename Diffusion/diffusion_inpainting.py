@@ -57,8 +57,7 @@ class DiffusionInpainter:
         """Inpaint each image and preserve the input batch metadata.
 
         Args:
-            batch: InstaPose batch with aligned ``image``, ``name``, and
-                ``part`` lists.
+            batch: InstaPose batch with aligned image, name, and part lists.
             masks: One grayscale PIL mask or 2D NumPy array per photo.
                 The person is 255/nonzero and background is 0.
             prompt: Description of the background to generate in masked areas.
@@ -67,7 +66,7 @@ class DiffusionInpainter:
             guidance_scale: Strength of text-prompt guidance.
 
         Returns:
-            A batch dict with exactly ``image``, ``name``, and ``part`` lists.
+            A batch dict with exactly image, name, and part lists.
             Images are RGB and preserve each source photo's dimensions.
         """
         if not isinstance(batch, dict):

@@ -1,8 +1,7 @@
 """FAISS cosine index for saved InstaPose scene embeddings.
 
-Reads the ``.npz`` written by
-:func:`scene_embeddings.embed_inpainted_scenes`. ``embeddings`` is float32
-of shape ``(N, 1024)``. Row ``i`` is ``name[i]`` from ``part[i]``. The
+Reads the npz written by embed_inpainted_scenes. embeddings is float32
+of shape (N, 1024). Row i is the i-th filename from the i-th shard. The
 index stores L2-normalized rows in a flat inner-product index, so a lookup
 score is cosine similarity.
 """
@@ -39,18 +38,17 @@ class SceneHit(TypedDict):
 def _load_embeddings(
     embeddings_path: str | Path,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Load one scene-embeddings ``.npz``.
+    """Load one scene-embeddings npz.
 
     Args:
-        embeddings_path: Path of the file written by
-            :func:`scene_embeddings.embed_inpainted_scenes`.
+        embeddings_path: Path of the file written by embed_inpainted_scenes.
 
     Returns:
         The embedding matrix, the filenames, and the shard stems.
 
     Raises:
         ValueError: A required array is missing, the row counts differ, or
-            ``embeddings`` is not shaped ``(N, 1024)`` with at least one row.
+            embeddings is not shaped (N, 1024) with at least one row.
     """
     path = Path(embeddings_path)
     with np.load(path) as saved:
@@ -89,17 +87,17 @@ def build_scene_index(
     """Build a cosine FAISS index and save it with the photo labels.
 
     Args:
-        embeddings_path: The ``.npz`` from
-            :func:`scene_embeddings.embed_inpainted_scenes`.
-        output_dir: Directory to create. ``index.faiss`` is the index.
-            ``labels.npz`` holds ``name`` and ``part`` in index order.
+        embeddings_path: The npz from embed_inpainted_scenes.
+        output_dir: Directory to create. index.faiss is the index.
+            labels.npz holds name and part in index order.
 
     Returns:
-        ``output_dir``. Index id ``i`` is ``name[i]`` from ``part[i]``.
+        The output directory. Index id i is the i-th filename from the
+        i-th shard.
 
     Raises:
-        ValueError: The ``.npz`` does not match the scene-embeddings
-            layout. Nothing is written.
+        ValueError: The npz does not match the scene-embeddings layout.
+            Nothing is written.
     """
     matrix, names, parts = _load_embeddings(embeddings_path)
     # IndexFlatIP returns the inner product. Unit rows make that cosine.
@@ -118,17 +116,16 @@ def build_scene_index(
 
 
 def _query_matrix(query: torch.Tensor) -> np.ndarray:
-    """Return embedder rows shaped ``(queries, 1024)``.
+    """Return embedder rows shaped (queries, 1024).
 
     Args:
-        query: Output of :class:`scene_embeddings.VitL16SceneEmbedder`,
-            shape ``(queries, 1024)``.
+        query: Output of VitL16SceneEmbedder, shape (queries, 1024).
 
     Returns:
         A writable float32 array with one query per row.
 
     Raises:
-        ValueError: ``query`` is not a tensor of that shape.
+        ValueError: query is not a tensor of that shape.
     """
     if not isinstance(query, torch.Tensor):
         raise ValueError(
@@ -153,19 +150,18 @@ def lookup_scenes(
     """Return the nearest saved scenes for each query embedding.
 
     Args:
-        index_dir: Directory written by :func:`build_scene_index`.
-        query: Output of :class:`scene_embeddings.VitL16SceneEmbedder`,
-            shape ``(queries, 1024)``.
-        k: Neighbors to return for each query. When ``k`` is larger than
-            the index, every saved scene is returned.
+        index_dir: Directory written by build_scene_index.
+        query: Output of VitL16SceneEmbedder, shape (queries, 1024).
+        k: Neighbors to return for each query. When k is larger than the
+            index, every saved scene is returned.
 
     Returns:
         One list per query row. Each list is ordered from highest cosine
-        similarity to lowest. A hit has ``name``, ``part``, and ``score``.
+        similarity to lowest. A hit has name, part, and score.
 
     Raises:
-        ValueError: ``k`` is not an integer of at least 1, or ``query``
-            is not an embedder tensor of shape ``(queries, 1024)``.
+        ValueError: k is not an integer of at least 1, or query is not an
+            embedder tensor of shape (queries, 1024).
     """
     if isinstance(k, bool) or not isinstance(k, int):
         raise ValueError(f"k must be an int. Got {k!r}.")

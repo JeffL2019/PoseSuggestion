@@ -1,10 +1,10 @@
 """Batches of JPEGs streamed from the InstaPose zip shards.
 
-The shards are the Hugging Face dataset ``JeffL2019/D2KPoseDataset``. One
+The shards are the Hugging Face dataset JeffL2019/D2KPoseDataset. One
 shard is downloaded at a time, its JPEGs are decoded into the open batch,
 and the shard is deleted before the next download. A batch that starts at
 the end of one shard finishes with photos from the next shard. The Hub
-client reads ``HF_TOKEN`` from the environment when it is set.
+client reads HF_TOKEN from the environment when it is set.
 """
 
 from __future__ import annotations
@@ -29,9 +29,9 @@ class InstaPoseBatch(TypedDict):
 
     Attributes:
         image: RGB photos at the size stored in each JPEG.
-        name: JPEG filename for each photo, in the same order as ``image``.
+        name: JPEG filename for each photo, in the same order as image.
         part: Shard stem for each photo, such as
-            ``instapose_img_247k_part_01``, in the same order as ``image``.
+            instapose_img_247k_part_01, in the same order as image.
     """
 
     image: list[Image.Image]
@@ -54,7 +54,7 @@ def _jpeg_members(archive: zipfile.ZipFile) -> list[str]:
 def _read_jpeg(archive: zipfile.ZipFile, member: str) -> Image.Image:
     """Decode one JPEG into an RGB image independent of the archive.
 
-    ``Image.load`` copies the pixels before the archive entry is closed.
+    Image.load copies the pixels before the archive entry is closed.
     """
     with archive.open(member) as raw:
         with Image.open(raw) as image:
@@ -99,7 +99,7 @@ class InstaPoseZipDataset(IterableDataset[InstaPoseBatch]):
         """Yield batches in shard order.
 
         Yields:
-            An :class:`InstaPoseBatch`. A batch may contain the tail of one
+            An InstaPoseBatch. A batch may contain the tail of one
             shard and the head of the next. Photos keep their JPEG size.
         """
         shard_names = sorted(
@@ -136,14 +136,14 @@ class InstaPoseZipDataset(IterableDataset[InstaPoseBatch]):
 def _return_batch(batch: InstaPoseBatch) -> InstaPoseBatch:
     """Return a batch the dataset already built.
 
-    With ``batch_size=None`` the DataLoader still calls this on each yielded
+    With batch_size=None the DataLoader still calls this on each yielded
     item. Collating again would nest the batch.
     """
     return batch
 
 
 def instapose_zip_loader(batch_size: int = 8) -> DataLoader[InstaPoseBatch]:
-    """Return a loader of finished batches from :class:`InstaPoseZipDataset`.
+    """Return a loader of finished batches from InstaPoseZipDataset.
 
     The dataset already groups photos, so the loader does not group them
     again. One worker keeps the download to a single shard at a time.
@@ -152,7 +152,7 @@ def instapose_zip_loader(batch_size: int = 8) -> DataLoader[InstaPoseBatch]:
         batch_size: Photos per batch.
 
     Returns:
-        A ``DataLoader`` whose steps are :class:`InstaPoseBatch` dicts.
+        A DataLoader whose steps are InstaPoseBatch dicts.
     """
     dataset = InstaPoseZipDataset(batch_size=batch_size)
     return DataLoader(
