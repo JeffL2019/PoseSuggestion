@@ -10,9 +10,9 @@ import pandas as pd
 from common import MP, NAMES, PARTS, POSTURE_THRESHOLD, knee_drop, out_dir, xy
 
 
-def normalize(data_root):
+def normalize(out_root):
     """Merge every part, normalize the poses, and save the result."""
-    od = out_dir(data_root)
+    od = out_dir(out_root)
 
     # Stack all 10 parts into one array.
     landmarks, index = [], []

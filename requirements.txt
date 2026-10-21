@@ -1,0 +1,30 @@
+# PoseSuggestion — all packages, for every part of the project.
+#
+#   conda create -n pose python=3.12 -y
+#   conda activate pose
+#   pip install -r requirements.txt
+#
+# Built and tested on Python 3.12. Newer versions may not have a mediapipe
+# wheel for your platform.
+
+# Shared
+numpy>=1.24
+pandas>=2.0
+pyarrow>=14.0
+pillow>=10.0
+
+# Loading photos from the Hugging Face dataset
+huggingface_hub>=0.23
+
+# Data exploration — clustering and figures
+matplotlib>=3.7
+scikit-learn>=1.3
+
+# Pose extraction. Pinned exactly: mediapipe 1.0.x crashes on Apple Silicon
+# inside its Metal helper, even with the CPU delegate set.
+mediapipe==0.10.32
+opencv-python>=4.8
+
+# Scene encoding — ResNet-50 and ViT
+torch>=2.2
+torchvision>=0.17

@@ -4,3 +4,7 @@ venv/
 .Rhistory
 /.vscode
 __pycache__/
+
+# Exploration output folder and the downloaded MediaPipe model
+data/
+*.task

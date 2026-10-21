@@ -7,18 +7,17 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from PIL import Image
 
-from common import (POSTURE_THRESHOLD, draw_pose, find_image, knee_drop,
-                    load_poses, save_fig)
+from common import (PHOTO_PART, POSTURE_THRESHOLD, draw_pose, knee_drop,
+                    load_poses, photos, save_fig)
 
 # number of photos shown across the knee-drop range
 EXAMPLES = 8
 
 
-def diagnose(data_root):
+def diagnose(out_root):
     """Print the knee-drop spread, then draw skeletons and photos across it."""
-    X, index = load_poses(data_root)
+    X, index = load_poses(out_root)
     drop = knee_drop(X)
 
     print("knee drop (torso lengths below the hips):")
@@ -47,16 +46,19 @@ def diagnose(data_root):
     plt.tight_layout()
     save_fig(fig, "knee_drop_check.png")
 
-    # Photos and their skeletons
+    # Photos and their skeletons, spread across the knee-drop range of one
+    # shard, so only that shard has to be downloaded.
+    in_part = np.where((index.part == PHOTO_PART).values)[0]
+    by_drop = in_part[np.argsort(drop[in_part])]
+    picks = [by_drop[int(len(by_drop) * f)] for f in np.linspace(0.01, 0.99, EXAMPLES)]
+    images = photos(out_root, PHOTO_PART, [index.filename[i] for i in picks])
+
     fig, axes = plt.subplots(2, EXAMPLES, figsize=(2.1 * EXAMPLES, 5.6))
-    for col, fraction in enumerate(np.linspace(0.01, 0.99, EXAMPLES)):
-        i = order[int(len(order) * fraction)]
-        photo = index.iloc[i]
-        axes[0, col].imshow(Image.open(
-            find_image(data_root, photo["part"], photo["filename"])))
+    for col, i in enumerate(picks):
+        axes[0, col].imshow(images[index.filename[i]])
         axes[0, col].axis("off")
         axes[0, col].set_title(f"knee drop {drop[i]:.2f}", fontsize=9)
         draw_pose(axes[1, col], X[i])
-    plt.suptitle("Source photos and the skeletons pulled out of them")
+    plt.suptitle(f"Source photos and the skeletons pulled out of them ({PHOTO_PART})")
     plt.tight_layout()
     save_fig(fig, "photos_vs_skeletons.png")

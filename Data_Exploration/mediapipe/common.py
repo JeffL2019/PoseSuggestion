@@ -1,13 +1,29 @@
-"""Things more than one step needs: the landmark layout, loading, drawing."""
+"""Things more than one step needs: the landmark layout, loading, drawing,
+and pulling example photos back out of the Hugging Face shards."""
+import zipfile
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from huggingface_hub import hf_hub_download
+from PIL import Image
 
-FIG_DIR = Path(__file__).resolve().parent / "figures"
+from instapose_zip_dataset import REPO_ID, REPO_TYPE
 
-# The 10 folders the images came in.
+HERE = Path(__file__).resolve().parent
+FIG_DIR = HERE / "figures"
+
+# MediaPipe's pose model. Step 1 downloads it here the first time.
+MODEL_PATH = HERE / "pose_landmarker_heavy.task"
+MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+             "pose_landmarker_heavy/float16/1/pose_landmarker_heavy.task")
+
+# The 10 zip shards on Hugging Face.
 PARTS = [f"instapose_img_247k_part_{i:02d}" for i in range(1, 11)]
+
+# Example photos in the figures all come from this one shard, so drawing them
+# downloads one 370 MB zip instead of all ten.
+PHOTO_PART = "instapose_img_247k_part_01"
 
 # The 22 landmarks we keep, in order. MediaPipe gives 33; the 11 face points
 # it also returns describe a face, not a pose, so they are dropped.
@@ -37,14 +53,14 @@ BONES = [("L_sho", "R_sho"), ("L_sho", "L_elb"), ("L_elb", "L_wri"),
 POSTURE_THRESHOLD = 0.65
 
 
-def out_dir(data_root):
-    """Where every file the pipeline writes goes."""
-    return Path(data_root) / "extracted"
+def out_dir(out_root):
+    """Where the landmark and pose files go, inside the output folder."""
+    return Path(out_root) / "extracted"
 
 
-def load_poses(data_root):
+def load_poses(out_root):
     """Read what step 2 wrote: the (N, 44) pose matrix and its index table."""
-    od = out_dir(data_root)
+    od = out_dir(out_root)
     return np.load(od / "poses_X.npy"), pd.read_parquet(od / "poses_index.parquet")
 
 
@@ -59,9 +75,20 @@ def knee_drop(X):
     return (xy(X, "L_knee")[1] + xy(X, "R_knee")[1]) / 2
 
 
-def find_image(data_root, part, filename):
-    """The path of one source photo."""
-    return Path(data_root) / part / filename
+def photos(out_root, part, filenames):
+    """Load the named photos from one shard, keyed by filename.
+
+    The shard is downloaded once into the output folder and reused after that.
+    """
+    path = hf_hub_download(REPO_ID, f"{part}.zip", repo_type=REPO_TYPE,
+                           cache_dir=Path(out_root) / "hf_cache")
+    with zipfile.ZipFile(path) as archive:
+        members = {Path(m).name: m for m in archive.namelist()}
+        images = {}
+        for name in filenames:
+            with archive.open(members[name]) as raw:
+                images[name] = Image.open(raw).convert("RGB")
+    return images
 
 
 def draw_pose(ax, vec):
