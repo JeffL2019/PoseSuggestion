@@ -36,7 +36,7 @@ from scene_embeddings_yolo26 import Yolo26SceneEmbedder  # noqa: E402
 from scene_index import build_scene_index  # noqa: E402
 
 # Nano segmentation and classification saturate well below an A100.
-# Telea fills one photo at a time, so a larger batch only waits on the CPU.
+# Telea fills the photos in one batch across CPU cores.
 BATCH_SIZE = 64
 OUTPUT_DIR = _INBOX / "yolo_telea_index"
 EMBEDDINGS_PATH = OUTPUT_DIR / "embeddings.npz"
