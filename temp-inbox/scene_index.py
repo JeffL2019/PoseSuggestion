@@ -15,7 +15,7 @@ import faiss
 import numpy as np
 import torch
 
-from scene_embeddings import EMBEDDING_DIM
+from scene_embeddings_vitl16 import EMBEDDING_DIM
 
 INDEX_FILENAME = "index.faiss"
 LABELS_FILENAME = "labels.npz"
