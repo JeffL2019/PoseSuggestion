@@ -1,6 +1,8 @@
-"""Person masks from Mask2Former Swin-L, COCO instance segmentation.
+"""Person masks from Mask2Former instance segmentation.
 
 The public entry point takes the image list from an InstaPose batch.
+The checkpoint is the tiny COCO instance model,
+facebook/mask2former-swin-tiny-coco-instance.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ import torch
 from PIL import Image
 from transformers import AutoImageProcessor, Mask2FormerForUniversalSegmentation
 
-MODEL_ID = "facebook/mask2former-swin-large-coco-instance"
+MODEL_NAME = "facebook/mask2former-swin-tiny-coco-instance"
 THRESHOLD = 0.5
 
 
@@ -25,20 +27,30 @@ class Mask2FormerPersonMasker:
         device: cuda or cpu.
     """
 
-    def __init__(self, threshold: float = THRESHOLD, device: str | None = None) -> None:
-        """Load Mask2Former Swin-L.
+    def __init__(
+        self,
+        threshold: float = THRESHOLD,
+        device: str | None = None,
+        model_name: str = MODEL_NAME,
+    ) -> None:
+        """Load a Mask2Former COCO instance checkpoint.
+
+        Constructing this class downloads the weights on first use. The
+        default checkpoint is the Swin-Tiny model.
 
         Args:
             threshold: Instance score cutoff. Defaults to 0.5.
             device: cuda or cpu. The GPU is used when this is omitted
                 and CUDA is available.
+            model_name: Hugging Face model id, such as
+                facebook/mask2former-swin-tiny-coco-instance.
         """
         self.threshold = threshold
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        self.processor = AutoImageProcessor.from_pretrained(MODEL_ID)
+        self.processor = AutoImageProcessor.from_pretrained(model_name)
         self.model = (
             Mask2FormerForUniversalSegmentation
-            .from_pretrained(MODEL_ID)
+            .from_pretrained(model_name)
             .to(self.device)
             .eval()
         )
