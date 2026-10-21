@@ -72,9 +72,12 @@ class Yolo26PersonMasker:
             One uint8 array per image, shaped (height, width) for that
             photo. An image with no person above the cutoff is all zeros.
         """
+        if not images:
+            return []
         cutoff = self.threshold if threshold is None else threshold
         # High-resolution masks match each photo instead of the letterboxed
-        # network input.
+        # network input. The default predict batch is 1, so pass the loader
+        # batch or each photo is a separate forward.
         results = self.model.predict(
             images,
             conf=cutoff,
@@ -82,6 +85,7 @@ class Yolo26PersonMasker:
             device=self.device,
             retina_masks=True,
             verbose=False,
+            batch=len(images),
         )
         masks: list[np.ndarray] = []
         for image, result in zip(images, results, strict=True):
