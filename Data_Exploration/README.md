@@ -1,32 +1,54 @@
 # Data_Exploration
 
-Six steps, one file each. Run from the repo root:
+One folder per pose model, so the two can be compared on the same photos:
+
+| folder | model | status |
+|---|---|---|
+| `mediapipe/` | MediaPipe Pose Landmarker (33 landmarks) | done |
+| `yolo26/` | YOLO26 pose | next |
+
+Photos stream from the Hugging Face dataset
+[JeffL2019/D2KPoseDataset](https://huggingface.co/datasets/JeffL2019/D2KPoseDataset)
+through `temp-inbox/instapose_zip_dataset.py`, so nobody needs a local copy.
+Run from the repo root, giving a folder for the results:
 
 ```bash
-python data_exploration_main.py "data/274k"        # uses default k=12
-python data_exploration_main.py "data/274k" 8      # k=8
+python data_exploration_main.py data        # default k=12
+python data_exploration_main.py data 8      # k=8
 ```
 
-Figures land in `Data_Exploration/figures/`. Data stays on the drive.
+Figures land in `Data_Exploration/mediapipe/figures/`. Everything else (landmarks,
+pose vectors, the downloaded example shard) goes in the output folder, which is
+gitignored.
+
+## mediapipe/
+
+Six steps, one file each.
 
 | file | step | what it does |
 |---|---|---|
-| `step1_check.py` | 1 | counts the images and detected poses in each part |
+| `step1_extract.py` | 1 | streams every photo from Hugging Face and finds its pose |
 | `step2_normalize.py` | 2 | turns raw landmarks into 44-number pose vectors |
 | `step3_sweep.py` | 3 | asks how many groups the poses fall into |
 | `step4_cluster.py` | 4 | k-means, plus the centroid and example figures |
 | `step5_plot.py` | 5 | PCA down to 2D so pose space can be drawn |
 | `step6_diagnose.py` | 6 | checks the numbers against real photographs |
-| `common.py` | — | the landmark table, loading, drawing |
+| `common.py` | — | the landmark table, loading, drawing, fetching photos |
 
-`common.py` exists so the 22-landmark table and the skeleton drawing are
-written once rather than pasted into three steps.
+**Step 1 takes hours** — it runs MediaPipe on all 236K photos, downloading the
+ten 370 MB shards one at a time. Results are saved per shard, so a rerun skips
+shards that are already done, and once all ten are done step 1 downloads
+nothing. The MediaPipe model downloads itself the first time.
+
+**Steps 4 and 6 show real photos.** Those all come from one shard
+(`instapose_img_247k_part_01`), so drawing them downloads one 370 MB file
+instead of all ten. It's kept in the output folder, so later runs reuse it.
 
 ## The idea
 
 ```
 photos -> 33 landmarks -> 44 numbers per pose -> group them -> look at it
-          (done already)   (step 2)              (3 and 4)     (5 and 6)
+          (step 1)         (step 2)              (3 and 4)     (5 and 6)
 ```
 
 **Step 2 is the one that matters.** Raw landmark coordinates say where the
@@ -55,16 +77,15 @@ report should say so.
 
 ## Setup
 
+Requires Python 3.12.
+
 ```bash
-conda create -n pose python=3.12 -y --solver=classic
+conda create -n pose python=3.12 -y
 conda activate pose
-pip install numpy pandas pyarrow matplotlib pillow scikit-learn
+pip install -r requirements.txt
 ```
 
-The landmark extraction is already done and its code is not in this folder, so
-mediapipe is not needed to run the exploration.
-
-## Results so far
+## Results so far (MediaPipe)
 
 236,532 images, 236,423 usable poses. Poses vary smoothly rather than falling
 into types: the inertia curve has no bend, silhouette peaks at 0.22, and knee

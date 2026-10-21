@@ -16,11 +16,11 @@ from common import knee_drop, load_poses, out_dir, save_fig
 SAMPLE = 40000
 
 
-def plot(data_root):
+def plot(out_root):
     """Draw pose space coloured by cluster and by knee drop."""
-    X, _ = load_poses(data_root)
+    X, _ = load_poses(out_root)
     labels = pd.read_parquet(
-        out_dir(data_root) / "cluster_assignments.parquet").cluster.values
+        out_dir(out_root) / "cluster_assignments.parquet").cluster.values
 
     pca = PCA().fit(X)
     coords = pca.transform(X)[:, :2]

@@ -20,9 +20,9 @@ from common import load_poses, save_fig
 # k values to try
 KS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 20, 24, 32]
  
-def sweep(data_root):
+def sweep(out_root):
     """Score k-means at each k and plot the scores against k."""
-    X, _ = load_poses(data_root)
+    X, _ = load_poses(out_root)
  
     # Silhouette on all 236k poses is far too slow, so score a sample.
     pick = np.random.default_rng(0).choice(len(X), min(10000, len(X)),

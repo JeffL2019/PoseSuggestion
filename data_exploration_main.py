@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""Runs the six exploration steps in order.
+"""Runs the six MediaPipe exploration steps in order.
 
-    python main.py "data/274k"        # k=12
-    python main.py "data/274k" 8      # k=8
+Photos stream from the Hugging Face dataset JeffL2019/D2KPoseDataset, so no
+local copy is needed. Everything the steps save goes in the output folder.
+
+    python data_exploration_main.py data        # k=12
+    python data_exploration_main.py data 8      # k=8
 """
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "Data_Exploration"))
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "Data_Exploration" / "mediapipe"))
+sys.path.insert(0, str(ROOT / "temp-inbox"))    # the Hugging Face loader
 
-from step1_check import check
+from step1_extract import extract
 from step2_normalize import normalize
 from step3_sweep import sweep
 from step4_cluster import cluster
@@ -17,31 +22,31 @@ from step5_plot import plot
 from step6_diagnose import diagnose
 
 
-def run(data_root=None, k=12):
-    """Run all six steps. data_root is the folder holding the image parts."""
-    if data_root is None:
-        print('Give the data path, e.g. run("data/274k")')
+def run(out_root=None, k=12):
+    """Run all six steps. out_root is the folder where results are saved."""
+    if out_root is None:
+        print('Give an output folder, e.g. run("data")')
         return
 
-    print("\n===== step 1: check =====")
-    check(data_root)
+    print("\n===== step 1: extract =====")
+    extract(out_root)
 
     print("\n===== step 2: normalize =====")
-    normalize(data_root)
+    normalize(out_root)
 
     print("\n===== step 3: sweep =====")
-    sweep(data_root)
+    sweep(out_root)
 
     print("\n===== step 4: cluster =====")
-    cluster(data_root, k)
+    cluster(out_root, k)
 
     print("\n===== step 5: plot =====")
-    plot(data_root)
+    plot(out_root)
 
     print("\n===== step 6: diagnose =====")
-    diagnose(data_root)
+    diagnose(out_root)
 
-    print("\nDone. Figures are in Data_Exploration/figures/")
+    print("\nDone. Figures are in Data_Exploration/mediapipe/figures/")
 
 
 if __name__ == "__main__":
