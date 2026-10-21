@@ -92,7 +92,7 @@ class Yolo26SceneEmbedder:
         self.embedding_dim = embedding_dim
         self.image_size = image_size
         self.model = YOLO(model_name)
-        self._linear = _classifier_linear(self.model, embedding_dim, model_name)
+        _classifier_linear(self.model, embedding_dim, model_name)
 
     def __call__(self, images: list[Image.Image]) -> torch.Tensor:
         """Embed one batch of inpainted scenes.
@@ -111,6 +111,22 @@ class Yolo26SceneEmbedder:
         """
         if not images:
             return torch.empty(0, self.embedding_dim)
+        # predict copies the network the first time it runs, so a hook on
+        # the original module is not the layer that runs. On GPU that
+        # first call also forwards the batch once to warm up, then again.
+        # Warm up first, then hook the copy that actually runs.
+        predictor = self.model.predictor
+        if predictor is None or not predictor.done_warmup:
+            self.model.predict(
+                images[:1],
+                imgsz=self.image_size,
+                device=self.device,
+                verbose=False,
+                batch=1,
+            )
+        linear = _classifier_linear(
+            self.model.predictor.model, self.embedding_dim, self.model_name
+        )
         caught: list[torch.Tensor] = []
 
         def _capture(
@@ -120,9 +136,9 @@ class Yolo26SceneEmbedder:
         ) -> None:
             # This input is the 1280-d feature. The layer output is 1000
             # class scores, which retrieval does not use.
-            caught.append(inputs[0].detach())
+            caught.append(inputs[0].detach().clone())
 
-        handle = self._linear.register_forward_hook(_capture)
+        handle = linear.register_forward_hook(_capture)
         try:
             self.model.predict(
                 images,
