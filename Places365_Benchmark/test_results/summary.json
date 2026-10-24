@@ -1,0 +1,31 @@
+{
+  "dataset": "local Diffusion/test-data original photos (unlabeled)",
+  "images": 2,
+  "device": "cpu",
+  "places365_classifier_device": "cpu",
+  "places365_ground_truth_accuracy_available": false,
+  "places365_top1_accuracy": null,
+  "places365_top5_accuracy": null,
+  "top1_scene_agreement_with_original": {
+    "telea": 0.5,
+    "diffusion": 0.5
+  },
+  "mean_top1_confidence": {
+    "original": 0.5737513601779938,
+    "telea": 0.3513542339205742,
+    "diffusion": 0.4072410762310028
+  },
+  "mean_inpainting_seconds_per_image": {
+    "telea": 0.010450199999468168,
+    "diffusion": 20.071522899998854
+  },
+  "settings": {
+    "prompt": "a natural continuation of the existing scene, matching its surfaces, lighting, colors, and perspective, with no people",
+    "negative_prompt": "person, people, human, body, face, clothing, figure",
+    "inference_steps": 5,
+    "guidance_scale": 7.5,
+    "telea_radius": 3.0,
+    "mask_dilation": 7,
+    "seed": 42
+  }
+}

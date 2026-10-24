@@ -1,0 +1,44 @@
+{
+  "dataset": "JeffL2019/D2KPoseDataset InstaPose photos (unlabeled)",
+  "images": 10,
+  "diffusion_successful_images": 7,
+  "diffusion_safety_checker_failures": 3,
+  "paired_successful_comparison_images": 7,
+  "device": "cpu",
+  "places365_classifier_device": "cpu",
+  "places365_ground_truth_accuracy_available": false,
+  "places365_top1_accuracy": null,
+  "places365_top5_accuracy": null,
+  "top1_scene_agreement_with_original": {
+    "telea": 0.3,
+    "diffusion": 0.0
+  },
+  "paired_top1_scene_agreement_with_original": {
+    "telea": 0.0,
+    "diffusion": 0.0
+  },
+  "mean_top1_confidence": {
+    "original": 0.3418625697493553,
+    "telea": 0.412199005484581,
+    "diffusion": 0.36093905780996594
+  },
+  "paired_mean_top1_confidence": {
+    "original": 0.3126778794186456,
+    "telea": 0.4141541123390198,
+    "diffusion": 0.36093905780996594
+  },
+  "mean_inpainting_seconds_per_image": {
+    "telea": 0.01862156000097457,
+    "diffusion": 33.20615260000049
+  },
+  "mean_successful_diffusion_seconds_per_image": 32.669490600000636,
+  "settings": {
+    "prompt": "a natural continuation of the existing scene, matching its surfaces, lighting, colors, and perspective, with no people",
+    "negative_prompt": "person, people, human, body, face, clothing, figure",
+    "inference_steps": 5,
+    "guidance_scale": 7.5,
+    "telea_radius": 3.0,
+    "mask_dilation": 7,
+    "seed": 42
+  }
+}
