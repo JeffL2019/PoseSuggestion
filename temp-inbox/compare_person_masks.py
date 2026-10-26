@@ -200,7 +200,7 @@ def _save_sample(
     _draw(axes, _panels(sample["image"], instapose_mask, mobile_mask))
     fig.suptitle(
         f"{sample['part']}  {sample['name']}\n"
-        "InstaPose Mask2Former Swin-Large vs mobile YOLO26 nano",
+        "InstaPose Mask2Former Swin-Large vs mobile YOLO26 nano\n",
         fontsize=9,
     )
     fig.savefig(path, dpi=120, facecolor="white")
