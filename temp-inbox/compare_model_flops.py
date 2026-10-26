@@ -1,49 +1,53 @@
 """Count forward GFLOPs for one median-sized InstaPose photo.
 
-A sample of 100 JPEG headers from the local InstaPose folders gives the
-median photo. That photo is the middle image when the sample is ordered
-by pixel count. The draw uses a fixed seed, and only those 100 files are
-opened. Each model then receives a blank photo of that size. The count
-uses the tensor that model's own preprocessing produces, so Mask2Former
-is counted after its processor and YOLO26 after letterboxing.
+One zip shard is chosen from JeffL2019/D2KPoseDataset, then 100 JPEG
+headers are drawn from that shard. The median photo is the middle image
+when that sample is ordered by pixel count. The draw uses a fixed seed.
+Each model then receives a blank photo of that size. The count uses the
+tensor that model's own preprocessing produces, so Mask2Former is counted
+after its processor and YOLO26 after letterboxing.
 
 PyTorch's FlopCounterMode counts one eval forward. A multiply and an add
 are two operations. The resize, mask post-processing, and YOLO's
 non-maximum suppression sit outside that forward.
 
-Set DSCI535_DATASETS to the folder that holds the part directories. From
-the repo root:
+Hugging Face reads HF_TOKEN from the environment. The first run downloads
+that shard (about 370 MB), the Swin-Large weights, and yolo26n-seg.pt.
+One shard is used so a Colab run does not pull every zip.
+
+From the repo root:
 
     python temp-inbox/compare_model_flops.py
 """
 
 from __future__ import annotations
 
-import os
 import random
 import sys
+import zipfile
 from pathlib import Path
-
-import numpy as np
-import torch
-from PIL import Image
-from torch.utils.flop_counter import FlopCounterMode
-
-# Anaconda MKL and PyTorch both ship libiomp5md.dll. Without this,
-# the second load aborts the process on Windows.
-os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+from typing import BinaryIO
 
 _INBOX = Path(__file__).resolve().parent
 sys.path.insert(0, str(_INBOX))
+
+import numpy as np  # noqa: E402
+import torch  # noqa: E402
+from huggingface_hub import hf_hub_download, list_repo_files  # noqa: E402
+from PIL import Image  # noqa: E402
+from torch.utils.flop_counter import FlopCounterMode  # noqa: E402
+
+from instapose_zip_dataset import (  # noqa: E402
+    REPO_ID,
+    REPO_TYPE,
+    _jpeg_members,
+)
 
 # Markers that store the frame height and width.
 _SOF = {
     0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
     0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF,
 }
-_LOCAL_ROOT = Path(
-    r"C:\Users\jesse_ccn\Documents\Rice University\DSCI 535\Datasets"
-)
 INSTAPOSE_MODEL = "facebook/mask2former-swin-large-coco-instance"
 MOBILE_MODEL = "yolo26n-seg.pt"
 YOLO_IMAGE_SIZE = 640
@@ -51,125 +55,122 @@ SAMPLE_SIZE = 100
 SEED = 0
 
 
-def _dataset_root() -> Path:
-    """Return the folder that holds the unpacked InstaPose part directories.
+def _zip_shards() -> list[str]:
+    """Return the dataset zip filenames in sorted order.
 
     Returns:
-        Directory containing instapose_img_247k_part_01 and its siblings.
+        Paths such as instapose_img_247k_part_01.zip.
 
     Raises:
-        SystemExit: Neither the environment path nor the local path has
-            those part directories.
+        RuntimeError: The dataset lists no zip files.
     """
-    chosen = os.environ.get("DSCI535_DATASETS")
-    root = Path(chosen) if chosen else _LOCAL_ROOT
-    parts = list(root.glob("instapose_img_247k_part_*"))
-    if not any(part.is_dir() for part in parts):
-        raise SystemExit(f"No InstaPose part folders in {root}.")
-    return root
+    names = sorted(
+        name
+        for name in list_repo_files(REPO_ID, repo_type=REPO_TYPE)
+        if name.lower().endswith(".zip")
+    )
+    if not names:
+        raise RuntimeError(f"No zip shards in {REPO_ID}.")
+    return names
 
 
-def _jpeg_size(path: Path) -> tuple[int, int]:
+def _discard(handle: BinaryIO, count: int) -> bool:
+    """Read and drop bytes. Return whether the stream held all of them.
+
+    Args:
+        handle: Open byte stream.
+        count: How many bytes to drop.
+
+    Returns:
+        False when the stream ends before count bytes have been read.
+    """
+    remaining = count
+    while remaining > 0:
+        chunk = handle.read(min(remaining, 1 << 16))
+        if not chunk:
+            return False
+        remaining -= len(chunk)
+    return True
+
+
+def _jpeg_size(handle: BinaryIO, label: str) -> tuple[int, int]:
     """Return one JPEG's width and height from its header.
 
     Args:
-        path: Path of one JPEG file.
+        handle: Open JPEG bytes, positioned at the start.
+        label: Name used in error messages.
 
     Returns:
         Width and height in pixels.
 
     Raises:
-        ValueError: The file is not a JPEG or has no size marker.
+        ValueError: The bytes are not a JPEG or have no size marker.
     """
-    with path.open("rb") as handle:
-        if handle.read(2) != b"\xff\xd8":
-            raise ValueError(f"{path} is not a JPEG.")
-        while True:
-            marker = handle.read(1)
-            if not marker:
-                raise ValueError(f"{path} has no size marker.")
-            if marker != b"\xff":
-                continue
+    if handle.read(2) != b"\xff\xd8":
+        raise ValueError(f"{label} is not a JPEG.")
+    while True:
+        marker = handle.read(1)
+        if not marker:
+            raise ValueError(f"{label} has no size marker.")
+        if marker != b"\xff":
+            continue
+        code = handle.read(1)
+        while code == b"\xff":
             code = handle.read(1)
-            while code == b"\xff":
-                code = handle.read(1)
-            if not code:
-                raise ValueError(f"{path} has no size marker.")
-            value = code[0]
-            if value in (0x01, 0xD8, 0xD9) or 0xD0 <= value <= 0xD7:
-                continue
-            length_bytes = handle.read(2)
-            if len(length_bytes) < 2:
-                raise ValueError(f"{path} has a truncated marker.")
-            length = int.from_bytes(length_bytes, "big")
-            if value in _SOF:
-                body = handle.read(5)
-                if len(body) < 5:
-                    raise ValueError(f"{path} has a truncated size marker.")
-                height = int.from_bytes(body[1:3], "big")
-                width = int.from_bytes(body[3:5], "big")
-                return width, height
-            handle.seek(length - 2, os.SEEK_CUR)
-
-
-def _is_jpeg(name: str) -> bool:
-    """Return whether a file name is a JPEG.
-
-    Args:
-        name: File name, not a full path.
-
-    Returns:
-        True when the suffix is .jpg or .jpeg.
-    """
-    lowered = name.lower()
-    return lowered.endswith(".jpg") or lowered.endswith(".jpeg")
+        if not code:
+            raise ValueError(f"{label} has no size marker.")
+        value = code[0]
+        if value in (0x01, 0xD8, 0xD9) or 0xD0 <= value <= 0xD7:
+            continue
+        length_bytes = handle.read(2)
+        if len(length_bytes) < 2:
+            raise ValueError(f"{label} has a truncated marker.")
+        length = int.from_bytes(length_bytes, "big")
+        if value in _SOF:
+            body = handle.read(5)
+            if len(body) < 5:
+                raise ValueError(f"{label} has a truncated size marker.")
+            height = int.from_bytes(body[1:3], "big")
+            width = int.from_bytes(body[3:5], "big")
+            return width, height
+        if length < 2 or not _discard(handle, length - 2):
+            raise ValueError(f"{label} has a truncated marker.")
 
 
 def _sample_sizes(
-    root: Path,
     sample_size: int = SAMPLE_SIZE,
     seed: int = SEED,
-) -> list[tuple[int, int]]:
-    """Read width and height for a random sample of JPEGs.
-
-    The draw is uniform across every part folder. Directory entries are
-    visited so the sample can be chosen, and only the chosen files are
-    opened.
+) -> tuple[str, list[tuple[int, int]]]:
+    """Download one shard and read a random sample of JPEG headers.
 
     Args:
-        root: Folder that holds the part directories.
         sample_size: How many photos to open.
-        seed: Seed for the draw. The same seed selects the same files
-            when the folders are unchanged.
+        seed: Seed for the shard and the photo choice. The same seed
+            selects the same shard and files while the dataset is unchanged.
 
     Returns:
-        One (width, height) pair per sampled JPEG.
+        The shard stem, and one (width, height) pair per sampled JPEG.
 
     Raises:
-        RuntimeError: The folders contain fewer JPEGs than sample_size.
+        RuntimeError: The chosen shard has fewer JPEGs than sample_size.
     """
     rng = random.Random(seed)
-    chosen: list[Path] = []
-    seen = 0
-    parts = sorted(
-        part for part in root.glob("instapose_img_247k_part_*") if part.is_dir()
-    )
-    for part in parts:
-        for entry in os.scandir(part):
-            if not entry.is_file() or not _is_jpeg(entry.name):
-                continue
-            seen += 1
-            if len(chosen) < sample_size:
-                chosen.append(Path(entry.path))
-                continue
-            index = rng.randrange(seen)
-            if index < sample_size:
-                chosen[index] = Path(entry.path)
-    if seen < sample_size:
-        raise RuntimeError(
-            f"{root} has {seen} JPEGs, fewer than the sample of {sample_size}."
-        )
-    return [_jpeg_size(path) for path in chosen]
+    shard = rng.choice(_zip_shards())
+    print(f"Downloading {shard}.")
+    downloaded = hf_hub_download(REPO_ID, shard, repo_type=REPO_TYPE)
+    part = Path(shard).stem
+    with zipfile.ZipFile(downloaded) as archive:
+        members = _jpeg_members(archive)
+        if len(members) < sample_size:
+            raise RuntimeError(
+                f"{shard} has {len(members)} JPEGs, fewer than {sample_size}."
+            )
+        chosen = rng.sample(members, sample_size)
+        sizes = []
+        for member in chosen:
+            with archive.open(member) as raw:
+                sizes.append(_jpeg_size(raw, member))
+    return part, sizes
 
 
 def _median_size(sizes: list[tuple[int, int]]) -> tuple[int, int]:
@@ -260,11 +261,11 @@ def _count_yolo(width: int, height: int) -> tuple[tuple[int, int], float]:
 
 def main() -> None:
     """Print the median photo size and one forward GFLOP count per model."""
-    sizes = _sample_sizes(_dataset_root())
+    part, sizes = _sample_sizes()
     width, height = _median_size(sizes)
     matches = sum(size == (width, height) for size in sizes)
     print(
-        f"Sample of {len(sizes)} photos, seed {SEED}. "
+        f"Sample of {len(sizes)} photos from {part}, seed {SEED}. "
         f"Median is {width}x{height}. "
         f"{matches} photos in the sample have that size."
     )
