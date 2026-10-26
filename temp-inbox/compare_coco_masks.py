@@ -377,16 +377,18 @@ def _save_photo(
     mask2former: np.ndarray,
     yolo: np.ndarray,
     row: _Row,
+    caption: str | None = None,
 ) -> None:
     """Write raw, ground truth, Mask2Former, and YOLO26 panels.
 
     Args:
         path: PNG path.
         image: RGB photo.
-        ground_truth: COCO person mask.
+        ground_truth: Person mask used as the ground truth.
         mask2former: Mask2Former person mask.
         yolo: YOLO26 person mask.
         row: Metrics printed in the model titles.
+        caption: Figure title. The default names the COCO photo.
     """
     plt = _pyplot()
     gt_image = _metrics(ground_truth, ground_truth)["image_coverage"]
@@ -401,7 +403,9 @@ def _save_photo(
         axis.imshow(panel)
         axis.set_title(title, fontsize=9)
         axis.axis("off")
-    fig.suptitle(f"COCO {row['image_id']}  {row['file_name']}", fontsize=10)
+    if caption is None:
+        caption = f"COCO {row['image_id']}  {row['file_name']}"
+    fig.suptitle(caption, fontsize=10)
     fig.savefig(path, dpi=120, facecolor="white")
     plt.close(fig)
 
