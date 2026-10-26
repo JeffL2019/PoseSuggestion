@@ -94,6 +94,8 @@ def _find_project(root: Path) -> Path | None:
     Returns:
         The project directory, or None when no splits are present.
     """
+    if not root.is_dir():
+        return None
     if any(root.glob("ds*/ann")):
         return root
     for child in root.iterdir():
