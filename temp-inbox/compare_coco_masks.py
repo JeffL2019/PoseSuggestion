@@ -2,14 +2,15 @@
 
 COCO val photos qualify when they contain one person and all 17 keypoints
 are labeled. Each photo is masked with Mask2Former Swin-Large and YOLO26
-nano. Person coverage is the percent of the COCO person the mask includes.
-Image coverage is the percent of the photo marked as a person. Precision
-is the percent of predicted person pixels that fall inside the COCO person.
+nano. Recall is the percent of the COCO person the mask includes.
+Precision is the percent of predicted person pixels that fall inside the
+COCO person. Image coverage is the percent of the photo marked as a person.
 
-The run writes one four-panel PNG per photo, metrics.csv, and summary.png.
-summary.png is the histogram of YOLO26 image coverage minus Mask2Former
-image coverage on the same photo. Positive values mean YOLO26 marks more
-of the frame.
+The run writes one four-panel PNG per photo, metrics.csv, summary.txt,
+and summary.png. summary.txt is the median recall, precision, and image
+coverage for both models. summary.png is the histogram of YOLO26 image
+coverage minus Mask2Former image coverage on the same photo. Positive
+values mean YOLO26 marks more of the frame.
 
 The first run downloads the COCO val keypoints (the annotations zip is
 about 241 MB; only the keypoints file is kept) and the two checkpoints.
@@ -351,7 +352,7 @@ def _model_title(name: str, metrics: _Metrics) -> str:
     """Return a two-line title with the three percents."""
     return (
         f"{name}\n"
-        f"Person {metrics['person_coverage']:.0f}%  "
+        f"Recall {metrics['person_coverage']:.0f}%  "
         f"Image {metrics['image_coverage']:.0f}%  "
         f"Precision {metrics['precision']:.0f}%"
     )
@@ -436,30 +437,45 @@ def _write_csv(path: Path, rows: Sequence[_Row]) -> None:
             writer.writerow(record)
 
 
+def _photos(count: int) -> str:
+    """Return a count followed by photo or photos."""
+    noun = "photo" if count == 1 else "photos"
+    return f"{count} {noun}"
+
+
 def _summary_lines(rows: Sequence[_Row], skipped: int) -> list[str]:
-    """Return the median lines printed at the end of a run.
+    """Return the median comparison table for both models.
 
     Args:
         rows: Scored photos.
         skipped: Photos that were not scored.
 
     Returns:
-        One sentence per line.
+        Caption lines, a header, and one row per metric. Difference is
+        YOLO26 minus Mask2Former, in percentage points. Recall is the
+        person_coverage value.
     """
-    lines = [f"{len(rows)} photos scored. {skipped} photos skipped."]
-    for label, key in (("Mask2Former", "mask2former"), ("YOLO26", "yolo")):
-        person = _median([row[key]["person_coverage"] for row in rows])
-        image = _median([row[key]["image_coverage"] for row in rows])
-        precision = _median([row[key]["precision"] for row in rows])
-        lines.append(
-            f"{label} median person {person:.1f}%  "
-            f"image {image:.1f}%  precision {precision:.1f}%."
-        )
-    delta = _median(_image_coverage_differences(rows))
-    lines.append(
-        "Median image coverage, YOLO26 minus Mask2Former: "
-        f"{delta:+.1f} points."
+    header = f"{'Metric':<16}{'Mask2Former':>14}{'YOLO26':>10}{'Difference':>12}"
+    lines = [
+        f"{_photos(len(rows))} scored. {_photos(skipped)} skipped.",
+        "Medians. Difference is YOLO26 minus Mask2Former.",
+        "",
+        header,
+        "-" * len(header),
+    ]
+    metrics = (
+        ("Recall", "person_coverage"),
+        ("Precision", "precision"),
+        ("Image coverage", "image_coverage"),
     )
+    for label, key in metrics:
+        mask2former = _median([row["mask2former"][key] for row in rows])
+        yolo = _median([row["yolo"][key] for row in rows])
+        difference = yolo - mask2former
+        lines.append(
+            f"{label:<16}{mask2former:>13.1f}%"
+            f"{yolo:>9.1f}%{difference:>+12.1f}"
+        )
     return lines
 
 
@@ -497,10 +513,10 @@ def _progress(index: int, total: int, row: _Row) -> str:
     yolo = row["yolo"]
     return (
         f"{index}/{total} {row['file_name']}  "
-        f"Mask2Former person {mask2former['person_coverage']:.0f}% "
+        f"Mask2Former recall {mask2former['person_coverage']:.0f}% "
         f"image {mask2former['image_coverage']:.0f}% "
         f"precision {mask2former['precision']:.0f}%  "
-        f"YOLO26 person {yolo['person_coverage']:.0f}% "
+        f"YOLO26 recall {yolo['person_coverage']:.0f}% "
         f"image {yolo['image_coverage']:.0f}% "
         f"precision {yolo['precision']:.0f}%"
     )
