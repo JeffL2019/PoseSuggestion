@@ -168,11 +168,11 @@ def _panels(
     return [
         ("Raw", image),
         (
-            f"InstaPose {_percent(instapose_mask):.0f}%",
+            f"Mask2Former\nPerson/all pixels: {_percent(instapose_mask):.0f}%",
             _kept(image, instapose_mask),
         ),
         (
-            f"Mobile YOLO26 {_percent(mobile_mask):.0f}%",
+            f"YOLO26\nPerson/all pixels: {_percent(mobile_mask):.0f}%",
             _kept(image, mobile_mask),
         ),
     ]
