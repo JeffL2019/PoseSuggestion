@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import torch
 from PIL import Image, ImageDraw
 
 _INBOX = Path(__file__).resolve().parent
@@ -363,6 +364,9 @@ def main() -> None:
         )
         rows.append(row)
         print(coco_masks._progress(index, total, row))
+        del image, ground_truth, mask2former, yolo
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
     if not rows:
         raise SystemExit("No photos were scored.")
     coco_masks._write_csv(OUTPUT_DIR / "metrics.csv", rows)

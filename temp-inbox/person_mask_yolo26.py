@@ -93,7 +93,8 @@ class Yolo26PersonMasker:
         for image, result in zip(images, results, strict=True):
             mask = np.zeros((image.height, image.width), dtype=np.uint8)
             if result.masks is not None:
-                for instance in result.masks.data.cpu().numpy():
+                instances = result.masks.data.detach().cpu().numpy()
+                for instance in instances:
                     if instance.shape != mask.shape:
                         instance = np.array(
                             Image.fromarray(instance).resize(
@@ -103,4 +104,7 @@ class Yolo26PersonMasker:
                         )
                     mask[instance > 0.5] = 255
             masks.append(mask)
+        # Drop the prediction objects so their GPU masks can be freed
+        # before the next photo.
+        del results
         return masks
