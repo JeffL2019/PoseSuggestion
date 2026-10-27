@@ -19,8 +19,12 @@ downloads that shard (about 370 MB), yolo26n-seg.pt, and LetsThink/RORem.
 One shard is used so a Colab run does not pull every zip. A CUDA GPU is
 required.
 
+Colab's torchao is older than this diffusers build. diffusers imports
+FqnToConfig, which arrives in torchao 0.15. Upgrade torchao, restart
+the runtime, then run the script.
+
 From the repo root, after
-pip install diffusers transformers accelerate ultralytics:
+pip install -U "torchao>=0.15" diffusers transformers accelerate ultralytics:
 
     python temp-inbox/test_rorem_inpaint.py
     python temp-inbox/test_rorem_inpaint.py 10
@@ -179,7 +183,8 @@ def _load_pipe() -> AutoPipelineForInpainting:
     )
     pipe.set_progress_bar_config(disable=True)
     # Decode the 512 result in strips so the VAE peak stays small.
-    pipe.enable_vae_slicing()
+    # Current diffusers removed the pipeline wrapper for this call.
+    pipe.vae.enable_slicing()
     pipe.to("cuda")
     unet = _parameter_count(pipe.unet)
     full = unet + _parameter_count(pipe.text_encoder)
