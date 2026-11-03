@@ -1,9 +1,9 @@
 """FAISS cosine index for saved InstaPose scene embeddings.
 
 Reads the npz written by embed_inpainted_scenes. embeddings is float32
-of shape (N, 1024). Row i is the i-th filename from the i-th shard. The
+of shape (N, width). Row i is the i-th filename from the i-th shard. The
 index stores L2-normalized rows in a flat inner-product index, so a lookup
-score is cosine similarity.
+score is cosine similarity. width is whatever the embedder wrote.
 """
 
 from __future__ import annotations
@@ -14,8 +14,6 @@ from typing import TypedDict
 import faiss
 import numpy as np
 import torch
-
-from scene_embeddings_vitl16 import EMBEDDING_DIM
 
 INDEX_FILENAME = "index.faiss"
 LABELS_FILENAME = "labels.npz"
@@ -48,7 +46,7 @@ def _load_embeddings(
 
     Raises:
         ValueError: A required array is missing, the row counts differ, or
-            embeddings is not shaped (N, 1024) with at least one row.
+            embeddings is not a 2D matrix with at least one row.
     """
     path = Path(embeddings_path)
     with np.load(path) as saved:
@@ -64,9 +62,9 @@ def _load_embeddings(
         matrix = np.array(saved["embeddings"], dtype=np.float32, copy=True)
         names = np.array(saved["name"], copy=True)
         parts = np.array(saved["part"], copy=True)
-    if matrix.ndim != 2 or matrix.shape[1] != EMBEDDING_DIM:
+    if matrix.ndim != 2 or matrix.shape[1] < 1:
         raise ValueError(
-            "embeddings must have shape (N, 1024). "
+            "embeddings must have shape (N, width) with a positive width. "
             f"Got {tuple(matrix.shape)}."
         )
     count = matrix.shape[0]
@@ -100,9 +98,10 @@ def build_scene_index(
             Nothing is written.
     """
     matrix, names, parts = _load_embeddings(embeddings_path)
+    width = matrix.shape[1]
     # IndexFlatIP returns the inner product. Unit rows make that cosine.
     faiss.normalize_L2(matrix)
-    index = faiss.IndexFlatIP(EMBEDDING_DIM)
+    index = faiss.IndexFlatIP(width)
     index.add(matrix)
     directory = Path(output_dir)
     directory.mkdir(parents=True, exist_ok=True)
@@ -115,11 +114,13 @@ def build_scene_index(
     return directory
 
 
-def _query_matrix(query: torch.Tensor) -> np.ndarray:
-    """Return embedder rows shaped (queries, 1024).
+def _query_matrix(query: torch.Tensor, width: int) -> np.ndarray:
+    """Return embedder rows with the index width.
 
     Args:
-        query: Output of VitL16SceneEmbedder, shape (queries, 1024).
+        query: Output of the embedder that built the index, shape
+            (queries, width).
+        width: Feature length stored in the index.
 
     Returns:
         A writable float32 array with one query per row.
@@ -129,14 +130,14 @@ def _query_matrix(query: torch.Tensor) -> np.ndarray:
     """
     if not isinstance(query, torch.Tensor):
         raise ValueError(
-            "query must be the tensor from VitL16SceneEmbedder. "
+            "query must be the tensor from the embedder that built the index. "
             f"Got {type(query).__name__}."
         )
     matrix = query.detach().to(dtype=torch.float32, device="cpu").numpy()
     matrix = np.array(matrix, copy=True)
-    if matrix.ndim != 2 or matrix.shape[1] != EMBEDDING_DIM:
+    if matrix.ndim != 2 or matrix.shape[1] != width:
         raise ValueError(
-            "query must have shape (queries, 1024). "
+            f"query must have shape (queries, {width}). "
             f"Got {tuple(matrix.shape)}."
         )
     return matrix
@@ -151,7 +152,8 @@ def lookup_scenes(
 
     Args:
         index_dir: Directory written by build_scene_index.
-        query: Output of VitL16SceneEmbedder, shape (queries, 1024).
+        query: Output of the embedder that built the index, shape
+            (queries, width).
         k: Neighbors to return for each query. When k is larger than the
             index, every saved scene is returned.
 
@@ -161,18 +163,18 @@ def lookup_scenes(
 
     Raises:
         ValueError: k is not an integer of at least 1, or query is not an
-            embedder tensor of shape (queries, 1024).
+            embedder tensor whose width matches the index.
     """
     if isinstance(k, bool) or not isinstance(k, int):
         raise ValueError(f"k must be an int. Got {k!r}.")
     if k < 1:
         raise ValueError(f"k must be at least 1. Got {k}.")
-    queries = _query_matrix(query)
     directory = Path(index_dir)
     with np.load(directory / LABELS_FILENAME) as saved:
         names = np.array(saved["name"], copy=True)
         parts = np.array(saved["part"], copy=True)
     index = faiss.read_index(str(directory / INDEX_FILENAME))
+    queries = _query_matrix(query, index.d)
     # Same normalization as build_scene_index, so the score stays cosine.
     faiss.normalize_L2(queries)
     neighbor_count = min(k, index.ntotal)

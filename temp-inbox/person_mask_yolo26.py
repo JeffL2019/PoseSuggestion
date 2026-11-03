@@ -12,7 +12,6 @@ from PIL import Image
 from ultralytics import YOLO
 
 MODEL_NAME = "yolo26n-seg.pt"
-THRESHOLD = 0.5
 
 
 class Yolo26PersonMasker:
@@ -22,13 +21,13 @@ class Yolo26PersonMasker:
     the size of its own photo, so one call may mix heights and widths.
 
     Attributes:
-        threshold: Instance score cutoff.
+        threshold: Confidence cutoff, or None to leave predict unchanged.
         device: cuda or cpu.
     """
 
     def __init__(
         self,
-        threshold: float = THRESHOLD,
+        threshold: float | None = None,
         device: str | None = None,
         model_name: str = MODEL_NAME,
     ) -> None:
@@ -38,7 +37,8 @@ class Yolo26PersonMasker:
         default checkpoint is the nano model.
 
         Args:
-            threshold: Instance score cutoff. Defaults to 0.5.
+            threshold: Confidence cutoff. When omitted, predict keeps its
+                own cutoff.
             device: cuda or cpu. The GPU is used when this is omitted
                 and CUDA is available.
             model_name: Weights file, such as yolo26n-seg.pt.
@@ -65,29 +65,36 @@ class Yolo26PersonMasker:
 
         Args:
             images: RGB PIL images from an InstaPose batch. Sizes may differ.
-            threshold: Score cutoff for this call. Defaults to the cutoff
-                stored on this instance.
+            threshold: Confidence cutoff for this call. When omitted, the
+                cutoff stored on this instance is used. When that is also
+                omitted, predict keeps its own cutoff.
 
         Returns:
             One uint8 array per image, shaped (height, width) for that
             photo. An image with no person above the cutoff is all zeros.
         """
+        if not images:
+            return []
         cutoff = self.threshold if threshold is None else threshold
         # High-resolution masks match each photo instead of the letterboxed
-        # network input.
-        results = self.model.predict(
-            images,
-            conf=cutoff,
-            classes=[self.person_id],
-            device=self.device,
-            retina_masks=True,
-            verbose=False,
-        )
+        # network input. The default predict batch is 1, so pass the loader
+        # batch or each photo is a separate forward.
+        predict_args: dict[str, object] = {
+            "classes": [self.person_id],
+            "device": self.device,
+            "retina_masks": True,
+            "verbose": False,
+            "batch": len(images),
+        }
+        if cutoff is not None:
+            predict_args["conf"] = cutoff
+        results = self.model.predict(images, **predict_args)
         masks: list[np.ndarray] = []
         for image, result in zip(images, results, strict=True):
             mask = np.zeros((image.height, image.width), dtype=np.uint8)
             if result.masks is not None:
-                for instance in result.masks.data.cpu().numpy():
+                instances = result.masks.data.detach().cpu().numpy()
+                for instance in instances:
                     if instance.shape != mask.shape:
                         instance = np.array(
                             Image.fromarray(instance).resize(
@@ -97,4 +104,7 @@ class Yolo26PersonMasker:
                         )
                     mask[instance > 0.5] = 255
             masks.append(mask)
+        # Drop the prediction objects so their GPU masks can be freed
+        # before the next photo.
+        del results
         return masks

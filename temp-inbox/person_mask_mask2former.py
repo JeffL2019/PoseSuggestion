@@ -16,6 +16,26 @@ MODEL_NAME = "facebook/mask2former-swin-tiny-coco-instance"
 THRESHOLD = 0.5
 
 
+def _resize_nearest(mask: np.ndarray, height: int, width: int) -> np.ndarray:
+    """Resize one mask to a photo without smoothing the edges.
+
+    Args:
+        mask: A uint8 mask.
+        height: Photo height.
+        width: Photo width.
+
+    Returns:
+        The mask at the photo size. A mask that already matches is
+        returned unchanged.
+    """
+    if mask.shape == (height, width):
+        return mask
+    resized = Image.fromarray(mask).resize(
+        (width, height), Image.Resampling.NEAREST
+    )
+    return np.asarray(resized, dtype=np.uint8)
+
+
 class Mask2FormerPersonMasker:
     """Person masks for an InstaPose image list.
 
@@ -65,9 +85,9 @@ class Mask2FormerPersonMasker:
     ) -> list[np.ndarray]:
         """Return one person mask per image, at that image's size.
 
-        The processor resizes each photo for the network. Each mask is then
-        mapped back to its photo's height and width. 255 is the person and
-        0 is the background.
+        The processor resizes each photo to the network grid. The person
+        mask is built on that grid, moved off the GPU, and resized to the
+        photo. 255 is the person and 0 is the background.
 
         Args:
             images: RGB PIL images from an InstaPose batch. Sizes may differ.
@@ -79,21 +99,26 @@ class Mask2FormerPersonMasker:
             photo. An image with no person above the cutoff is all zeros.
         """
         cutoff = self.threshold if threshold is None else threshold
-        target_sizes = [(image.height, image.width) for image in images]
         inputs = self.processor(images=images, return_tensors="pt").to(self.device)
-        with torch.no_grad():
+        with torch.inference_mode():
             outputs = self.model(**inputs)
-
+        # Leave the query masks at the network grid. Passing the photo size
+        # upsamples every query on the GPU, which is about 18 GiB for one
+        # large photo and stays reserved after the tensor is freed.
         results = self.processor.post_process_instance_segmentation(
-            outputs, target_sizes=target_sizes, threshold=cutoff
+            outputs, threshold=cutoff
         )
+        del inputs, outputs
         masks: list[np.ndarray] = []
         for image, result in zip(images, results, strict=True):
-            mask = np.zeros((image.height, image.width), dtype=np.uint8)
-            if result["segmentation"] is not None:
-                instances = result["segmentation"].cpu().numpy()
-                for segment in result["segments_info"]:
-                    if int(segment["label_id"]) == self.person_id:
-                        mask[instances == segment["id"]] = 255
-            masks.append(mask)
+            segmentation = result["segmentation"]
+            if segmentation is None:
+                masks.append(np.zeros((image.height, image.width), dtype=np.uint8))
+                continue
+            mask = np.zeros(tuple(segmentation.shape), dtype=np.uint8)
+            instances = segmentation.detach().cpu().numpy()
+            for segment in result["segments_info"]:
+                if int(segment["label_id"]) == self.person_id:
+                    mask[instances == segment["id"]] = 255
+            masks.append(_resize_nearest(mask, image.height, image.width))
         return masks

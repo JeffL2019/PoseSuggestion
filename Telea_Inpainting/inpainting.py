@@ -18,11 +18,16 @@ with a .png extension, under the masks directory. White pixels indicate
 regions to remove; black pixels are retained.
 """
 
+from __future__ import annotations
+
 import argparse
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
@@ -39,6 +44,60 @@ def telea_inpaint(image: np.ndarray, mask: np.ndarray, radius: float = 3.0) -> n
         mask = cv2.resize(mask, (image.shape[1], image.shape[0]), interpolation=cv2.INTER_NEAREST)
     mask = np.where(mask > 0, 255, 0).astype(np.uint8)
     return cv2.inpaint(image, mask, radius, cv2.INPAINT_TELEA)
+
+
+class TeleaInpainter:
+    """Fill person holes in an InstaPose batch with Telea.
+
+    The call returns image, name, and part. Each photo keeps its JPEG
+    size. Nonzero mask pixels are the hole. Photos in one batch are
+    filled at the same time.
+    """
+
+    def __init__(self, radius: float = 3.0, workers: int | None = None) -> None:
+        """Store the Telea radius and how many photos fill at once.
+
+        Args:
+            radius: Radius passed to OpenCV Telea. Defaults to 3.
+            workers: Photos filled at the same time. Defaults to the
+                CPU count.
+        """
+        self.radius = radius
+        self.workers = workers
+        if self.workers is None:
+            self.workers = os.cpu_count() or 1
+        # inpaint releases the GIL, so one thread per photo uses the cores.
+        self._pool = ThreadPoolExecutor(max_workers=self.workers)
+
+    def _fill_one(
+        self, image_and_mask: tuple[Image.Image, np.ndarray]
+    ) -> Image.Image:
+        """Return one RGB photo with its hole filled."""
+        image, mask = image_and_mask
+        bgr = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2BGR)
+        painted = telea_inpaint(bgr, mask, self.radius)
+        rgb = cv2.cvtColor(painted, cv2.COLOR_BGR2RGB)
+        return Image.fromarray(rgb)
+
+    def __call__(self, batch: dict, masks: list[np.ndarray]) -> dict:
+        """Inpaint each photo and keep the batch names in order.
+
+        Args:
+            batch: InstaPose batch with image, name, and part lists.
+            masks: One 2D mask per photo. Nonzero pixels are the person.
+
+        Returns:
+            A dict with image, name, and part. Each image is an RGB PIL
+            photo at the source width and height.
+        """
+        # map keeps the batch order.
+        pairs = zip(batch["image"], masks, strict=True)
+        filled = list(self._pool.map(self._fill_one, pairs))
+        return {
+            "image": filled,
+            "name": batch["name"],
+            "part": batch["part"],
+        }
 
 
 def mask_from_segmentation(model, image: np.ndarray, confidence: float = 0.25) -> np.ndarray:
