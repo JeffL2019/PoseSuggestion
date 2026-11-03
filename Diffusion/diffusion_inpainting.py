@@ -53,6 +53,10 @@ class DiffusionInpainter:
         negative_prompt: str | None = None,
         num_inference_steps: int = 30,
         guidance_scale: float = 7.5,
+        strength: float = 0.85,
+        mask_dilation: int = 8,
+        max_dimension: int = 768,
+        seed: int | None = None,
     ) -> InpaintingBatch:
         """Inpaint each image and preserve the input batch metadata.
 
@@ -64,6 +68,10 @@ class DiffusionInpainter:
             negative_prompt: Optional description of content to avoid.
             num_inference_steps: Number of diffusion denoising steps.
             guidance_scale: Strength of text-prompt guidance.
+            strength: How strongly to regenerate the masked region.
+            mask_dilation: Extra mask border in pixels. Set to zero to disable.
+            max_dimension: Maximum inference width or height.
+            seed: Optional seed for reproducible output.
 
         Returns:
             A batch dict with exactly image, name, and part lists.
@@ -96,6 +104,12 @@ class DiffusionInpainter:
             raise ValueError("prompt must be a non-empty string.")
         if num_inference_steps < 1:
             raise ValueError("num_inference_steps must be at least 1.")
+        if not 0 < strength <= 1:
+            raise ValueError("strength must be greater than 0 and at most 1.")
+        if mask_dilation < 0:
+            raise ValueError("mask_dilation must be non-negative.")
+        if max_dimension < 64:
+            raise ValueError("max_dimension must be at least 64.")
 
         return {
             "image": [
@@ -106,8 +120,14 @@ class DiffusionInpainter:
                     negative_prompt=negative_prompt,
                     num_inference_steps=num_inference_steps,
                     guidance_scale=guidance_scale,
+                    strength=strength,
+                    mask_dilation=mask_dilation,
+                    max_dimension=max_dimension,
+                    seed=None if seed is None else seed + index,
                 )
-                for image, mask in zip(images, masks, strict=True)
+                for index, (image, mask) in enumerate(
+                    zip(images, masks, strict=True)
+                )
             ],
             "name": list(names),
             "part": list(parts),
@@ -122,6 +142,10 @@ class DiffusionInpainter:
         negative_prompt: str | None,
         num_inference_steps: int,
         guidance_scale: float,
+        strength: float,
+        mask_dilation: int,
+        max_dimension: int,
+        seed: int | None,
     ) -> Image.Image:
         if not isinstance(image, Image.Image):
             raise TypeError(
@@ -157,16 +181,11 @@ class DiffusionInpainter:
         if not binary_mask.any():
             return source
 
-        mask_y, mask_x = np.nonzero(binary_mask)
-        mask_extent = max(
-            int(mask_y.max() - mask_y.min() + 1),
-            int(mask_x.max() - mask_x.min() + 1),
-        )
-        mask_padding = max(4, min(16, round(mask_extent * 0.04)))
+        mask_padding = mask_dilation
         inpaint_mask = np.asarray(
-            Image.fromarray(binary_mask).filter(
-                ImageFilter.MaxFilter(mask_padding * 2 + 1)
-            )
+            Image.fromarray(binary_mask).filter(ImageFilter.MaxFilter(mask_padding * 2 + 1))
+            if mask_padding
+            else binary_mask
         )
 
         original_width, original_height = source.size
@@ -190,6 +209,7 @@ class DiffusionInpainter:
 
         # SD 1.5 was trained at 512px; scale smaller photos for inference only.
         scale = max(1.0, 512 / min(padded_width, padded_height))
+        scale = min(scale, max_dimension / max(padded_width, padded_height))
         inference_width = int(np.ceil(padded_width * scale / 8) * 8)
         inference_height = int(np.ceil(padded_height * scale / 8) * 8)
         inference_image = Image.fromarray(image_array).resize(
@@ -201,6 +221,9 @@ class DiffusionInpainter:
             Image.Resampling.NEAREST,
         )
 
+        generator = None
+        if seed is not None:
+            generator = torch.Generator(device=self.device).manual_seed(seed)
         pipeline_result = self.pipeline(
             prompt=prompt,
             image=inference_image,
@@ -211,6 +234,8 @@ class DiffusionInpainter:
             negative_prompt=negative_prompt,
             num_inference_steps=num_inference_steps,
             guidance_scale=guidance_scale,
+            strength=strength,
+            generator=generator,
         )
         if (
             pipeline_result.nsfw_content_detected

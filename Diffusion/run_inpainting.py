@@ -28,6 +28,29 @@ def main() -> None:
         "--negative-prompt",
         help="Optional description of content to avoid in the generated fill.",
     )
+    parser.add_argument("--steps", type=int, default=30, help="Diffusion steps.")
+    parser.add_argument(
+        "--guidance-scale", type=float, default=7.5, help="Prompt guidance strength."
+    )
+    parser.add_argument(
+        "--strength",
+        type=float,
+        default=0.85,
+        help="Regeneration strength for the masked region (0, 1].",
+    )
+    parser.add_argument(
+        "--mask-dilation",
+        type=int,
+        default=8,
+        help="Extra mask border in pixels; use 0 to disable.",
+    )
+    parser.add_argument(
+        "--max-dimension",
+        type=int,
+        default=768,
+        help="Maximum width or height used during inference.",
+    )
+    parser.add_argument("--seed", type=int, help="Optional seed for reproducibility.")
     parser.add_argument(
         "--output",
         type=Path,
@@ -62,6 +85,12 @@ def main() -> None:
         person_masks,
         args.prompt,
         negative_prompt=args.negative_prompt,
+        num_inference_steps=args.steps,
+        guidance_scale=args.guidance_scale,
+        strength=args.strength,
+        mask_dilation=args.mask_dilation,
+        max_dimension=args.max_dimension,
+        seed=args.seed,
     )
     result["image"][0].save(output_path)
     print(f"Saved inpainted image to {output_path}")

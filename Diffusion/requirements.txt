@@ -1,8 +1,9 @@
-torch
+# Install the PyTorch build matching the teammate's OS/CUDA setup first:
+# https://pytorch.org/get-started/locally/
 diffusers==0.35.2
 transformers==4.49.0
-accelerate
-huggingface_hub<1.0
-pillow
-numpy
-scipy
+accelerate==1.10.1
+huggingface_hub==0.35.3
+pillow>=10.0,<13
+numpy>=1.24,<3
+scipy>=1.10,<2
