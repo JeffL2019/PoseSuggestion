@@ -1,10 +1,10 @@
-"""Compare CNN and ViT scene encoders the way the InstaPose paper did.
+"""Comparing CNN and ViT scene encoders
 
 Four frozen ImageNet models: ResNet-50 and ResNet-152 (CNNs), ViT-B/16 and
-ViT-L/16 (vision transformers). Each encodes the same 1,300 Places365 photos:
-the paper's 13 everyday scenes, 100 photos each. Every photo then searches the
-other 1,299, and a hit is a match from the same scene.
+ViT-L/16 (vision transformers). Each encodes the same 1,300 Places365 photos.
+13 scenes, 100 photos each. Every photo then searches the other 1,299, and a hit is a match from the same scene.
 
+    How to run:
     python CNN_encoder/compare_encoders.py data
 
 Places365 (about 500 MB) and the model weights download the first time.
@@ -35,7 +35,7 @@ MODELS = {
     "ViT-L/16": ("ViT", models.vit_l_16, models.ViT_L_16_Weights.IMAGENET1K_V1, "heads"),
 }
 
-# The paper's 13 scenes, as Places365 names them.
+# 13 scenes from the Places365
 CATEGORIES = {
     "beach": "/b/beach",
     "bridge": "/b/bridge",
@@ -52,12 +52,12 @@ CATEGORIES = {
     "urban street": "/s/street",
 }
 
-# The paper's four metrics all go in the CSV. The chart shows two, in plain words.
+# Metrics
 CHART = {
     "top-1 acc": "Accuracy of matching the same scene\nfor one image",
     "top-10 prec": "Accuracy of matching the same scene\nfor 10 images",
 }
-FAMILY_COLORS = {"CNN": "#2a78d6", "ViT": "#eb6834"}    # colour-blind-safe pair
+FAMILY_COLORS = {"CNN": "#2a78d6", "ViT": "#eb6834"}
 
 
 class SceneEmbedder:
@@ -110,22 +110,21 @@ def embed(name, paths, cache_dir):
 def per_photo_scores(embeddings, labels):
     """Each photo searches all the others. Returns each photo's score on each metric."""
     unit = embeddings / np.linalg.norm(embeddings, axis=1, keepdims=True)
-    similarity = unit @ unit.T                      # cosine, same as FAISS IndexFlatIP
-    np.fill_diagonal(similarity, -np.inf)           # a photo can't match itself
+    similarity = unit @ unit.T # cosine similarity, same as FAISS IndexFlatIP
+    np.fill_diagonal(similarity, -np.inf) # input photo can't match itself
     nearest = np.argsort(-similarity, axis=1)[:, :10]
-    same = labels[nearest] == labels[:, None]       # (photos, 10): True where same scene
+    same = labels[nearest] == labels[:, None] # (photos, 10): True where same scene
     return {
-        "top-1 acc": same[:, 0],                    # is the closest match right? (1 or 0)
-        "top-5 acc": same[:, :5].any(axis=1),       # is any of the closest 5 right?
-        "top-5 prec": same[:, :5].mean(axis=1),     # share of the closest 5 that are right
-        "top-10 prec": same[:, :10].mean(axis=1),   # share of the closest 10 that are right
+        "top-1 acc": same[:, 0], # is the closest match right? (1 or 0)
+        "top-5 acc": same[:, :5].any(axis=1), # are any of the closest 5 right?
+        "top-5 prec": same[:, :5].mean(axis=1), # share of the closest 5 that are right
+        "top-10 prec": same[:, :10].mean(axis=1), # share of the closest 10 that are right
     }
 
-
+# Plot the results
 def plot(table, out_path):
     """One panel per chart metric: a bar per model, coloured CNN or ViT."""
     names = list(MODELS)
-    # Each model's name with its parameter count underneath, e.g. "ResNet-50\n(25.6M)".
     tick_labels = [f"{name}\n({MODELS[name][2].meta['num_params'] / 1e6:.1f}M)" for name in names]
     fig, axes = plt.subplots(1, len(CHART), figsize=(12, 5.6), sharey=True)
     for ax, (metric, question) in zip(axes, CHART.items()):
@@ -159,7 +158,6 @@ def main(data_root):
     for name, (family, *_) in MODELS.items():
         scores = per_photo_scores(embed(name, paths, Path(data_root) / "encoder_comparison"), labels)
         for metric, v in scores.items():
-            # ci95: the 95% margin of error, kept in the CSV for the written report.
             rows.append({"model": name, "family": family, "metric": metric,
                          "score": 100 * v.mean(), "ci95": 100 * 1.96 * v.std() / np.sqrt(len(v))})
     table = pd.DataFrame(rows)
