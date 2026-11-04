@@ -28,3 +28,6 @@ opencv-python>=4.8
 # Scene encoding — ResNet-50 and ViT
 torch>=2.2
 torchvision>=0.17
+
+# Similarity search over scene embeddings
+faiss-cpu>=1.8
