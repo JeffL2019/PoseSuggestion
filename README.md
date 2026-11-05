@@ -56,14 +56,9 @@ On a Mac or a machine without a GPU, skip that line; `requirements.txt` installs
 
 ## Data
 
-The photos are the InstaPose-247k dataset (236,520 images), stored as ten zip files in the private
-Hugging Face dataset `JeffL2019/D2KPoseDataset`. The code streams one zip at a time, so the full
-dataset never needs to be on disk. Set a Hugging Face token with access before running anything:
-
-```
-export HF_TOKEN=your_token          # macOS / Linux
-$env:HF_TOKEN="your_token"          # Windows PowerShell
-```
+The photos are the InstaPose-247k dataset (236,520 images), stored as ten zip files in the public
+Hugging Face dataset [`JeffL2019/D2KPoseDataset`](https://huggingface.co/datasets/JeffL2019/D2KPoseDataset).
+The code streams one zip at a time, so the full dataset never needs to be on disk.
 
 Everything the code writes (embeddings, the FAISS index, extracted poses) goes into `data/`.
 

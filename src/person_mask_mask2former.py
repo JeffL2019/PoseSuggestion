@@ -1,8 +1,8 @@
 """
 Finds the person in each photo with Mask2Former and returns a mask of them.
 
-The default model is the small Swin-Tiny version. The library build uses
-Swin-Large, the model from the InstaPose paper.
+The default model is the small Swin-Tiny version, which the library build uses.
+The InstaPose paper uses the larger Swin-Large version.
 """
 
 from __future__ import annotations

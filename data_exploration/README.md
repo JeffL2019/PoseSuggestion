@@ -12,7 +12,7 @@ python data_exploration/data_exploration_main.py data        # 12 clusters
 python data_exploration/data_exploration_main.py data 8      # 8 clusters
 ```
 
-Photos stream from Hugging Face, so no local copy is needed (set `HF_TOKEN` first).
+Photos stream from Hugging Face, so no local copy is needed.
 Figures are saved in `mediapipe/figures/`. Everything else goes in `data/extracted/`, which is not committed.
 
 - **Step 1 takes hours.** It runs MediaPipe on all 236K photos, downloading the ten 370 MB zip

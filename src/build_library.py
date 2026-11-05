@@ -1,14 +1,14 @@
 """
 Builds the scene library: every InstaPose photo is masked, inpainted, encoded, and indexed.
 
-Steps, following the InstaPose paper:
-    1. Mask the person with Mask2Former (Swin-Large)
+Steps, following the InstaPose paper (except the smaller Mask2Former, see MASK_MODEL):
+    1. Mask the person with Mask2Former (Swin-Tiny)
     2. Fill in the person with Telea
     3. Encode the background with ViT-L/16
     4. Save all vectors and build a FAISS index
 
 Photos are processed one batch at a time while they stream from Hugging Face.
-The first run downloads the Mask2Former and ViT-L/16 weights. Set HF_TOKEN first.
+The first run downloads the Mask2Former and ViT-L/16 weights.
 
 Usage (from the repository root):
     python src/build_library.py
@@ -34,8 +34,10 @@ from scene_embeddings_vitl16 import EMBEDDING_DIM, VitL16SceneEmbedder
 from scene_index import build_scene_index
 from telea_inpainting import TeleaInpainter
 
-# The InstaPose paper uses Mask2Former with the Swin-Large backbone
-MASK_MODEL = "facebook/mask2former-swin-large-coco-instance"
+# The paper uses Swin-Large. Swin-Tiny does about a quarter of the work, which cuts the
+# full build from roughly 13 hours to 4-7 hours on one GPU. Every photo has one large,
+# fully visible person, so the smaller model's masks should be close.
+MASK_MODEL = "facebook/mask2former-swin-tiny-coco-instance"
 # Lower this if the GPU runs out of memory
 BATCH_SIZE = 16
 

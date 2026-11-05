@@ -3,7 +3,7 @@ Streams batches of photos from the InstaPose dataset on Hugging Face.
 
 The dataset (JeffL2019/D2KPoseDataset) is split into ten zip files. They are
 downloaded one at a time, and each is deleted before the next one starts, so
-the full dataset never sits on disk. Set HF_TOKEN in the environment first.
+the full dataset never sits on disk.
 """
 
 from __future__ import annotations
