@@ -11,7 +11,7 @@ percent of the predicted mask that falls inside it. Image coverage is the
 percent of the photo marked as a person.
 
 The run writes one four-panel PNG per photo, metrics.csv, summary.txt,
-and summary.png under temp-inbox/supervisely_mask_metrics/. The summary
+and summary.png under data/mask_comparison/supervisely/. The summary
 table and histogram match the COCO comparison.
 
 Set SUPERVISELY_PERSONS to an extracted project directory to score a
@@ -20,7 +20,7 @@ the sample. The first sample run downloads about 1 GB plus the two
 checkpoints. Requires transformers, ultralytics, and matplotlib. From
 the repo root:
 
-    python temp-inbox/compare_supervisely_masks.py
+    python evaluation/mask_comparison/compare_supervisely_masks.py
 """
 
 from __future__ import annotations
@@ -42,15 +42,18 @@ import numpy as np
 import torch
 from PIL import Image, ImageDraw
 
-_INBOX = Path(__file__).resolve().parent
-sys.path.insert(0, str(_INBOX))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "experimentation" / "yolo26"))
 
 import compare_coco_masks as coco_masks  # noqa: E402
 
 SAMPLE_URL = (
     "https://github.com/supervisely-ecosystem/persons/archive/refs/heads/master.zip"
 )
-OUTPUT_DIR = _INBOX / "supervisely_mask_metrics"
+OUTPUT_DIR = ROOT / "data" / "mask_comparison" / "supervisely"
 _PERSON_CLASSES = frozenset({"person_poly", "person_bmp"})
 _NOT_MARKED = "not-marked-people"
 _MULTIPART = "multipart-person"

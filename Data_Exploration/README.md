@@ -1,94 +1,74 @@
-# Data_Exploration
+# Data Exploration
 
-One folder per pose model, so the two can be compared on the same photos:
+Extracts the pose from every photo in the dataset and checks what kinds of poses it contains.
+The pose vectors made here are also the pose library the pipeline returns suggestions from.
 
-| folder | model | status |
-|---|---|---|
-| `mediapipe/` | MediaPipe Pose Landmarker (33 landmarks) | done |
-| `yolo26/` | YOLO26 pose | next |
+## How to run
 
-Photos stream from the Hugging Face dataset
-[JeffL2019/D2KPoseDataset](https://huggingface.co/datasets/JeffL2019/D2KPoseDataset)
-through `temp-inbox/instapose_zip_dataset.py`, so nobody needs a local copy.
-Run from the repo root, giving a folder for the results:
+From the repository root, giving a folder for the results:
 
-```bash
-python data_exploration_main.py data        # default k=12
-python data_exploration_main.py data 8      # k=8
+```
+python data_exploration/data_exploration_main.py data        # 12 clusters
+python data_exploration/data_exploration_main.py data 8      # 8 clusters
 ```
 
-Figures land in `Data_Exploration/mediapipe/figures/`. Everything else (landmarks,
-pose vectors, the downloaded example shard) goes in the output folder, which is
-gitignored.
+Photos stream from Hugging Face, so no local copy is needed (set `HF_TOKEN` first).
+Figures are saved in `mediapipe/figures/`. Everything else goes in `data/extracted/`, which is not committed.
+
+- **Step 1 takes hours.** It runs MediaPipe on all 236K photos, downloading the ten 370 MB zip
+  files one at a time. Results are saved per zip, so a rerun skips zips that are already done.
+  The MediaPipe model downloads itself the first time.
+- **Steps 4 and 6 show real photos.** These all come from one zip (`instapose_img_247k_part_01`),
+  so only that one file is downloaded. It is kept in `data/hf_cache/` and reused.
 
 ## mediapipe/
 
-Six steps, one file each.
-
-| file | step | what it does |
-|---|---|---|
-| `step1_extract.py` | 1 | streams every photo from Hugging Face and finds its pose |
-| `step2_normalize.py` | 2 | turns raw landmarks into 44-number pose vectors |
-| `step3_sweep.py` | 3 | asks how many groups the poses fall into |
-| `step4_cluster.py` | 4 | k-means, plus the centroid and example figures |
-| `step5_plot.py` | 5 | PCA down to 2D so pose space can be drawn |
-| `step6_diagnose.py` | 6 | checks the numbers against real photographs |
-| `common.py` | — | the landmark table, loading, drawing, fetching photos |
-
-**Step 1 takes hours** — it runs MediaPipe on all 236K photos, downloading the
-ten 370 MB shards one at a time. Results are saved per shard, so a rerun skips
-shards that are already done, and once all ten are done step 1 downloads
-nothing. The MediaPipe model downloads itself the first time.
-
-**Steps 4 and 6 show real photos.** Those all come from one shard
-(`instapose_img_247k_part_01`), so drawing them downloads one 370 MB file
-instead of all ten. It's kept in the output folder, so later runs reuse it.
-
-## The idea
+| File | What it does |
+|---|---|
+| `step1_extract.py` | Finds the pose (33 landmarks) in every photo with MediaPipe |
+| `step2_normalize.py` | Turns the landmarks into 44-number pose vectors |
+| `step3_sweep.py` | Checks how many groups the poses fall into (inertia, silhouette, Davies-Bouldin) |
+| `step4_cluster.py` | Groups the poses with k-means and shows each group |
+| `step5_plot.py` | Flattens the poses to 2D with PCA so they can be plotted |
+| `step6_diagnose.py` | Checks the posture labels against the actual photos |
+| `common.py` | Shared settings and helpers |
 
 ```
-photos -> 33 landmarks -> 44 numbers per pose -> group them -> look at it
-          (step 1)         (step 2)              (3 and 4)     (5 and 6)
+photos -> 33 landmarks -> 44 numbers per pose -> group them -> plot and check
+          (step 1)         (step 2)              (steps 3, 4)   (steps 5, 6)
 ```
 
-**Step 2 is the one that matters.** Raw landmark coordinates say where the
-subject stood and how close the camera was, neither of which describes a pose.
-So each pose gets its hips moved to the origin, its torso scaled to 1 unit, and
-its spine rotated upright. After that, two people in the same pose have the
-same numbers no matter how they were photographed. The 11 face landmarks are
-dropped, leaving 22 points, each with an x and a y: 44 numbers per pose.
+**Step 2 is the important one.** Raw landmark coordinates also record where the person stood and how
+far away the camera was. So each pose has its hips moved to the origin, its torso scaled to length 1,
+and its spine rotated upright. After that, two people in the same pose have the same numbers no matter
+how they were photographed. The 11 face points are dropped, leaving 22 points with an x and a y each:
+44 numbers per pose.
 
-**Step 3 found the main result.** No number of clusters fits better than any
-other — inertia falls in a near-straight line and silhouette never passes 0.5.
-The poses form a continuum, like height rather than blood type. So `k` is a
-choice made for presentation, not a structure discovered in the data, and the
-report should say so.
+## Results
+
+- **236,520 photos, 236,515 with a pose** (MediaPipe found no one in 5).
+- **Posture:** 48% upright (standing), 52% low (seated, kneeling, or crouching). Standing poses form one
+  tight peak, while low poses are spread over a wide range.
+- **Orientation:** 92.5% of people face the camera, so side and back poses are rare.
+- **Poses don't fall into clear types.** Silhouette never goes above 0.25 (above 0.5 would mean clear
+  groups), Davies-Bouldin never drops below 1.74, and inertia has no sharp bend. The number of clusters
+  (k) is therefore a choice for presentation, not a structure found in the data.
+- **The poses are fairly simple.** 8 of the 44 dimensions explain 92% of the variation, because joints
+  move together.
 
 ## Figures
 
-| figure | shows |
+| Figure | Shows |
 |---|---|
-| `cluster_sweep.png` | the scores against k, and whether an elbow exists |
-| `cluster_centroids.png` | the average pose of each cluster |
-| `cluster_examples.png` | real photos closest to each cluster average |
-| `pose_space.png` | poses flattened to 2D, by cluster and by knee drop |
-| `knee_drop_check.png` | the knee-drop spread and the upright/low cut |
-| `photos_vs_skeletons.png` | source photos beside their extracted skeletons |
+| `cluster_sweep.png` | The three cluster scores for each k |
+| `cluster_centroids.png` | The average pose of each cluster |
+| `cluster_examples.png` | Real photos closest to each cluster's average |
+| `pose_space.png` | Poses flattened to 2D, colored by cluster and by knee drop |
+| `knee_drop_check.png` | How far the knees sit below the hips, and the upright/low cutoff |
+| `photos_vs_skeletons.png` | Photos next to their extracted skeletons |
 
-## Setup
+## pose_embeddings/
 
-Requires Python 3.12.
-
-```bash
-conda create -n pose python=3.12 -y
-conda activate pose
-pip install -r requirements.txt
-```
-
-## Results so far (MediaPipe)
-
-236,532 images, 236,423 usable poses. Poses vary smoothly rather than falling
-into types: the inertia curve has no bend, silhouette peaks at 0.22, and knee
-drop has a single peak with a long tail through sitting and crouching, checked
-against the source photographs. Orientation averages 0.714, so the library is
-mostly front-facing, with profile poses around 3%.
+An alternative pose extraction we tried. It reads photos from a local folder, keeps all
+33 landmarks, and reduces each pose to 16 numbers with PCA. It uses the older MediaPipe API, so it
+needs `mediapipe<0.10.21` in its own environment (see `pose_embeddings_requirements.txt`).

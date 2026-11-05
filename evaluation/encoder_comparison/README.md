@@ -20,7 +20,7 @@ photos among the other 1,299. A match counts as correct if it is the same kind o
 ## How to run
 
 ```
-python CNN_encoder/compare_encoders.py data
+python evaluation/encoder_comparison/compare_encoders.py data
 ```
 
 The first run downloads Places365 (about 500 MB) into `data/places365/` and the model weights, then

@@ -1,8 +1,8 @@
-"""Person masks from Mask2Former instance segmentation.
+"""
+Finds the person in each photo with Mask2Former and returns a mask of them.
 
-The public entry point takes the image list from an InstaPose batch.
-The checkpoint is the tiny COCO instance model,
-facebook/mask2former-swin-tiny-coco-instance.
+The default model is the small Swin-Tiny version. The library build uses
+Swin-Large, the model from the InstaPose paper.
 """
 
 from __future__ import annotations
@@ -17,16 +17,16 @@ THRESHOLD = 0.5
 
 
 def _resize_nearest(mask: np.ndarray, height: int, width: int) -> np.ndarray:
-    """Resize one mask to a photo without smoothing the edges.
+    """
+    Resize a mask to the photo's size, keeping hard edges.
 
     Args:
-        mask: A uint8 mask.
-        height: Photo height.
-        width: Photo width.
+        mask (np.ndarray): A uint8 mask.
+        height (int): Photo height.
+        width (int): Photo width.
 
     Returns:
-        The mask at the photo size. A mask that already matches is
-        returned unchanged.
+        np.ndarray: The mask at the photo's size.
     """
     if mask.shape == (height, width):
         return mask
@@ -37,14 +37,14 @@ def _resize_nearest(mask: np.ndarray, height: int, width: int) -> np.ndarray:
 
 
 class Mask2FormerPersonMasker:
-    """Person masks for an InstaPose image list.
+    """
+    Makes person masks for a list of photos.
 
-    The weights load once and stay loaded for later calls. Each mask uses
-    the size of its own photo, so one call may mix heights and widths.
+    The model loads once and is reused for every call. Photos in one call can be different sizes.
 
     Attributes:
-        threshold: Instance score cutoff.
-        device: cuda or cpu.
+        threshold (float): Minimum confidence for a detection to count.
+        device (str): "cuda" or "cpu".
     """
 
     def __init__(
@@ -53,17 +53,13 @@ class Mask2FormerPersonMasker:
         device: str | None = None,
         model_name: str = MODEL_NAME,
     ) -> None:
-        """Load a Mask2Former COCO instance checkpoint.
-
-        Constructing this class downloads the weights on first use. The
-        default checkpoint is the Swin-Tiny model.
+        """
+        Load the model. The weights download from Hugging Face on first use.
 
         Args:
-            threshold: Instance score cutoff. Defaults to 0.5.
-            device: cuda or cpu. The GPU is used when this is omitted
-                and CUDA is available.
-            model_name: Hugging Face model id, such as
-                facebook/mask2former-swin-tiny-coco-instance.
+            threshold (float): Minimum confidence for a detection to count. Default 0.5.
+            device (str): "cuda" or "cpu". Uses the GPU when one is available.
+            model_name (str): Hugging Face model, e.g. facebook/mask2former-swin-large-coco-instance.
         """
         self.threshold = threshold
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
@@ -83,28 +79,23 @@ class Mask2FormerPersonMasker:
         images: list[Image.Image],
         threshold: float | None = None,
     ) -> list[np.ndarray]:
-        """Return one person mask per image, at that image's size.
-
-        The processor resizes each photo to the network grid. The person
-        mask is built on that grid, moved off the GPU, and resized to the
-        photo. 255 is the person and 0 is the background.
+        """
+        Make one person mask per photo.
 
         Args:
-            images: RGB PIL images from an InstaPose batch. Sizes may differ.
-            threshold: Score cutoff for this call. Defaults to the cutoff
-                stored on this instance.
+            images (list[Image.Image]): RGB photos.
+            threshold (float): Confidence cutoff for this call only. Uses self.threshold if not given.
 
         Returns:
-            One uint8 array per image, shaped (height, width) for that
-            photo. An image with no person above the cutoff is all zeros.
+            list[np.ndarray]: One mask per photo, at that photo's size.
+                255 is the person and 0 is the background. All zeros if no person was found.
         """
         cutoff = self.threshold if threshold is None else threshold
         inputs = self.processor(images=images, return_tensors="pt").to(self.device)
         with torch.inference_mode():
             outputs = self.model(**inputs)
-        # Leave the query masks at the network grid. Passing the photo size
-        # upsamples every query on the GPU, which is about 18 GiB for one
-        # large photo and stays reserved after the tensor is freed.
+        # Keep the masks at the model's small size here and resize them later on the CPU.
+        # Resizing on the GPU can take about 18 GB of memory for one large photo.
         results = self.processor.post_process_instance_segmentation(
             outputs, threshold=cutoff
         )
@@ -117,6 +108,7 @@ class Mask2FormerPersonMasker:
                 continue
             mask = np.zeros(tuple(segmentation.shape), dtype=np.uint8)
             instances = segmentation.detach().cpu().numpy()
+            # Mark every pixel that belongs to a detected person
             for segment in result["segments_info"]:
                 if int(segment["label_id"]) == self.person_id:
                     mask[instances == segment["id"]] = 255

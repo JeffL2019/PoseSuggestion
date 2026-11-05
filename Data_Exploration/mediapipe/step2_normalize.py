@@ -1,8 +1,13 @@
-"""Step 2: turn raw landmarks into comparable 44-number pose vectors.
+"""
+Step 2: Turn the raw landmarks into 44-number pose vectors that can be compared.
 
-Raw coordinates say where the subject stood and how close the camera was.
-Neither describes the pose, so three moves strip them out: put the hips at the
-origin, scale the torso to 1, and rotate the spine upright.
+Raw coordinates also record where the person stood and how far away the camera was,
+which has nothing to do with the pose. Three steps remove that: move the hips to the
+origin, scale the torso to length 1, and rotate the spine upright.
+
+Results:
+    out_root/extracted/poses_X.npy          (N, 44) pose vectors
+    out_root/extracted/poses_index.parquet  Photo name, zip, knee drop, posture, orientation
 """
 import numpy as np
 import pandas as pd
@@ -11,10 +16,15 @@ from common import MP, NAMES, PARTS, POSTURE_THRESHOLD, knee_drop, out_dir, xy
 
 
 def normalize(out_root):
-    """Merge every part, normalize the poses, and save the result."""
+    """
+    Combine all zips, normalize the poses, and save them.
+
+    Args:
+        out_root (str): The output folder.
+    """
     od = out_dir(out_root)
 
-    # Stack all 10 parts into one array.
+    # Stack the landmarks from all 10 zips into one array
     landmarks, index = [], []
     for part in PARTS:
         npy = od / f"{part}_landmarks.npy"
@@ -29,20 +39,20 @@ def normalize(out_root):
     index = pd.concat(index, ignore_index=True)
     print(f"{len(index)} images")
 
-    # Keep only the images where MediaPipe actually found someone.
+    # Keep only the photos where MediaPipe found a person
     found = (index.status == "ok").values
     landmarks = landmarks[found]
     index = index[found].reset_index(drop=True)
     print(f"{len(index)} with a pose detected")
 
-    # x and y only. MediaPipe's z is for depth and that is not needed.
+    # Keep x and y only. MediaPipe's z is a depth estimate and is not needed
     points = normalize_poses(landmarks[:, :, :2])
 
-    # Drop the face landmarks and flatten each pose to 44 numbers.
+    # Drop the face points and flatten each pose to 44 numbers
     keep = [MP[n] for n in NAMES]
     X = points[:, keep, :].reshape(len(points), -1).astype(np.float32)
 
-    # Every shoulder midpoint should now sit at exactly (0, -1).
+    # Sanity check: every shoulder midpoint should now be at (0, -1)
     shoulders = points[:, [MP["L_sho"], MP["R_sho"]], :].mean(axis=1)
     print(f"check: shoulder midpoint off by at most "
           f"{np.abs(shoulders - [0, -1]).max():.1e}")
@@ -58,7 +68,15 @@ def normalize(out_root):
 
 
 def normalize_poses(points):
-    """Centre on the hips, scale by torso length, rotate upright."""
+    """
+    Center on the hips, scale by torso length, and rotate the spine upright.
+
+    Args:
+        points (np.ndarray): (N, 33, 2) raw x, y landmarks.
+
+    Returns:
+        np.ndarray: (N, 33, 2) normalized landmarks.
+    """
     hips = points[:, [MP["L_hip"], MP["R_hip"]], :].mean(axis=1)
     shoulders = points[:, [MP["L_sho"], MP["R_sho"]], :].mean(axis=1)
 
@@ -67,8 +85,7 @@ def normalize_poses(points):
     torso = np.linalg.norm(shoulders - hips, axis=1)
     scaled = centred / torso[:, None, None]
 
-    # Angle of the hip-to-shoulder line. Image y grows downward, hence the
-    # minus sign on the second argument.
+    # Angle of the hip-to-shoulder line. Image y grows downward, hence the minus sign
     spine = shoulders - hips
     angle = np.arctan2(spine[:, 0], -spine[:, 1])
     cos = np.cos(-angle)[:, None]

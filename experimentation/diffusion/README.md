@@ -23,7 +23,7 @@ generated for your operating system and CUDA version at
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r Diffusion\requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 For a CPU-only Windows install, the PyTorch step is:
@@ -34,7 +34,7 @@ For a CPU-only Windows install, the PyTorch step is:
 
 The scripts use only repository-relative imports and download model weights
 from Hugging Face into the user's normal cache on first run. No project-local
-model paths, absolute paths, or teammate-specific configuration are required.
+model paths, absolute paths, or machine-specific configuration are required.
 
 Example using the existing Mask2Former person-mask method:
 
@@ -42,9 +42,10 @@ Example using the existing Mask2Former person-mask method:
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path("temp-inbox").resolve()))
+sys.path.insert(0, str(Path("src").resolve()))
+sys.path.insert(0, str(Path("experimentation/diffusion").resolve()))
 from person_mask_mask2former import Mask2FormerPersonMasker
-from Diffusion.diffusion_inpainting import DiffusionInpainter
+from diffusion_inpainting import DiffusionInpainter
 
 batch = ...  # InstaPose batch dict from instapose_zip_loader()
 person_masks = Mask2FormerPersonMasker()(batch["image"])
@@ -67,19 +68,19 @@ inpainted_batch = inpainter(
 Run the script with a photo and a prompt describing the background to generate:
 
 ```powershell
-.\.venv\Scripts\python.exe Diffusion\run_inpainting.py "C:\path\to\photo.jpg" "an empty beach with gentle waves"
+.\.venv\Scripts\python.exe experimentation\diffusion\run_inpainting.py "C:\path\to\photo.jpg" "an empty beach with gentle waves"
 ```
 
 An optional negative prompt can discourage content such as a regenerated person:
 
 ```powershell
-.\.venv\Scripts\python.exe Diffusion\run_inpainting.py "C:\path\to\photo.jpg" "an empty room with a plain wall" --negative-prompt "person, people, human, body, clothing, face"
+.\.venv\Scripts\python.exe experimentation\diffusion\run_inpainting.py "C:\path\to\photo.jpg" "an empty room with a plain wall" --negative-prompt "person, people, human, body, clothing, face"
 ```
 
 Quality and reproducibility controls are available on the command line:
 
 ```powershell
-.\.venv\Scripts\python.exe Diffusion\run_inpainting.py "C:\path\to\photo.jpg" "a realistic empty room with a pale gray wall and wooden floor, matching the original perspective and soft natural lighting" --negative-prompt "person, people, human, face, body, limbs, clothing, mannequin, duplicate objects, artifacts" --strength 0.85 --mask-dilation 8 --steps 30 --seed 1234
+.\.venv\Scripts\python.exe experimentation\diffusion\run_inpainting.py "C:\path\to\photo.jpg" "a realistic empty room with a pale gray wall and wooden floor, matching the original perspective and soft natural lighting" --negative-prompt "person, people, human, face, body, limbs, clothing, mannequin, duplicate objects, artifacts" --strength 0.85 --mask-dilation 8 --steps 30 --seed 1234
 ```
 
 Use `--mask-dilation 0` when the generated region is too large, lower
@@ -90,7 +91,7 @@ result on the same PyTorch/device configuration.
 Specify `--output` to choose another output path:
 
 ```powershell
-.\.venv\Scripts\python.exe Diffusion\run_inpainting.py "C:\path\to\photo.jpg" "a quiet garden" --output "C:\path\to\result.png"
+.\.venv\Scripts\python.exe experimentation\diffusion\run_inpainting.py "C:\path\to\photo.jpg" "a quiet garden" --output "C:\path\to\result.png"
 ```
 
 The first run downloads the model weights from Hugging Face. CUDA is used

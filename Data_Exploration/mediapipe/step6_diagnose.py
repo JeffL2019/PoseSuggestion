@@ -1,7 +1,12 @@
-"""Step 6: check the numbers against the actual photographs.
+"""
+Step 6: Check the numbers against the actual photos.
 
-The upright/low threshold was wrong once already, so this step puts source
-photos next to their extracted skeletons to confirm the labels are right.
+The upright/low cutoff was wrong once already, so this step puts photos next to
+their skeletons to confirm the posture labels match what the photos show.
+
+Results:
+    data_exploration/mediapipe/figures/knee_drop_check.png       Knee drop spread with sample skeletons
+    data_exploration/mediapipe/figures/photos_vs_skeletons.png   Photos next to their skeletons
 """
 import matplotlib
 matplotlib.use("Agg")
@@ -11,12 +16,17 @@ import numpy as np
 from common import (PHOTO_PART, POSTURE_THRESHOLD, draw_pose, knee_drop,
                     load_poses, photos, save_fig)
 
-# number of photos shown across the knee-drop range
+# Photos shown across the knee drop range
 EXAMPLES = 8
 
 
 def diagnose(out_root):
-    """Print the knee-drop spread, then draw skeletons and photos across it."""
+    """
+    Print the knee drop spread, then draw skeletons and photos across that range.
+
+    Args:
+        out_root (str): The output folder.
+    """
     X, index = load_poses(out_root)
     drop = knee_drop(X)
 
@@ -26,7 +36,7 @@ def diagnose(out_root):
 
     order = np.argsort(drop)
 
-    # Histogram with sample skeletons
+    # Histogram of knee drop, with 12 example skeletons from low to high
     fig = plt.figure(figsize=(14, 8))
     grid = fig.add_gridspec(3, 6, height_ratios=[1.3, 1, 1])
 
@@ -46,8 +56,7 @@ def diagnose(out_root):
     plt.tight_layout()
     save_fig(fig, "knee_drop_check.png")
 
-    # Photos and their skeletons, spread across the knee-drop range of one
-    # shard, so only that shard has to be downloaded.
+    # Photos and their skeletons across the knee drop range, all from one zip
     in_part = np.where((index.part == PHOTO_PART).values)[0]
     by_drop = in_part[np.argsort(drop[in_part])]
     picks = [by_drop[int(len(by_drop) * f)] for f in np.linspace(0.01, 0.99, EXAMPLES)]

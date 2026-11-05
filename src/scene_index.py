@@ -1,9 +1,8 @@
-"""FAISS cosine index for saved InstaPose scene embeddings.
+"""
+Builds and searches the FAISS index of scene vectors.
 
-Reads the npz written by embed_inpainted_scenes. embeddings is float32
-of shape (N, width). Row i is the i-th filename from the i-th shard. The
-index stores L2-normalized rows in a flat inner-product index, so a lookup
-score is cosine similarity. width is whatever the embedder wrote.
+Each vector is scaled to length 1 before it goes into the index, so the
+search score is cosine similarity (the same search the InstaPose paper uses).
 """
 
 from __future__ import annotations
@@ -20,12 +19,13 @@ LABELS_FILENAME = "labels.npz"
 
 
 class SceneHit(TypedDict):
-    """One cosine neighbor of a query embedding.
+    """
+    One search result.
 
     Attributes:
-        name: Photo filename.
-        part: Shard stem for that photo.
-        score: Cosine similarity, from -1 to 1.
+        name (str): Photo file name.
+        part (str): Zip file the photo came from.
+        score (float): Cosine similarity, from -1 to 1. Higher is more similar.
     """
 
     name: str
@@ -36,17 +36,14 @@ class SceneHit(TypedDict):
 def _load_embeddings(
     embeddings_path: str | Path,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Load one scene-embeddings npz.
+    """
+    Load the .npz file saved by embed_inpainted_scenes.
 
     Args:
-        embeddings_path: Path of the file written by embed_inpainted_scenes.
+        embeddings_path (str | Path): Path to the .npz file.
 
     Returns:
-        The embedding matrix, the filenames, and the shard stems.
-
-    Raises:
-        ValueError: A required array is missing, the row counts differ, or
-            embeddings is not a 2D matrix with at least one row.
+        tuple: The vectors, the photo names, and their zip file names.
     """
     path = Path(embeddings_path)
     with np.load(path) as saved:
@@ -82,24 +79,19 @@ def _load_embeddings(
 def build_scene_index(
     embeddings_path: str | Path, output_dir: str | Path
 ) -> Path:
-    """Build a cosine FAISS index and save it with the photo labels.
+    """
+    Build the FAISS index and save it with the photo names.
 
     Args:
-        embeddings_path: The npz from embed_inpainted_scenes.
-        output_dir: Directory to create. index.faiss is the index.
-            labels.npz holds name and part in index order.
+        embeddings_path (str | Path): The .npz file from embed_inpainted_scenes.
+        output_dir (str | Path): Folder to save index.faiss and labels.npz in.
 
     Returns:
-        The output directory. Index id i is the i-th filename from the
-        i-th shard.
-
-    Raises:
-        ValueError: The npz does not match the scene-embeddings layout.
-            Nothing is written.
+        Path: The output folder. Row i of the index is photo i in labels.npz.
     """
     matrix, names, parts = _load_embeddings(embeddings_path)
     width = matrix.shape[1]
-    # IndexFlatIP returns the inner product. Unit rows make that cosine.
+    # With every vector at length 1, the inner product (IP) equals cosine similarity
     faiss.normalize_L2(matrix)
     index = faiss.IndexFlatIP(width)
     index.add(matrix)
@@ -115,18 +107,15 @@ def build_scene_index(
 
 
 def _query_matrix(query: torch.Tensor, width: int) -> np.ndarray:
-    """Return embedder rows with the index width.
+    """
+    Convert query vectors from the encoder into a NumPy array FAISS can search with.
 
     Args:
-        query: Output of the embedder that built the index, shape
-            (queries, width).
-        width: Feature length stored in the index.
+        query (torch.Tensor): Encoder output, shape (queries, width).
+        width (int): Vector length stored in the index.
 
     Returns:
-        A writable float32 array with one query per row.
-
-    Raises:
-        ValueError: query is not a tensor of that shape.
+        np.ndarray: float32 array with one query per row.
     """
     if not isinstance(query, torch.Tensor):
         raise ValueError(
@@ -148,22 +137,18 @@ def lookup_scenes(
     query: torch.Tensor,
     k: int = 5,
 ) -> list[list[SceneHit]]:
-    """Return the nearest saved scenes for each query embedding.
+    """
+    Find the most similar library scenes for each query vector.
+
+    The query must come from the same encoder that built the index.
 
     Args:
-        index_dir: Directory written by build_scene_index.
-        query: Output of the embedder that built the index, shape
-            (queries, width).
-        k: Neighbors to return for each query. When k is larger than the
-            index, every saved scene is returned.
+        index_dir (str | Path): Folder saved by build_scene_index.
+        query (torch.Tensor): Encoder output, shape (queries, width).
+        k (int): Number of results per query. Default 5.
 
     Returns:
-        One list per query row. Each list is ordered from highest cosine
-        similarity to lowest. A hit has name, part, and score.
-
-    Raises:
-        ValueError: k is not an integer of at least 1, or query is not an
-            embedder tensor whose width matches the index.
+        list[list[SceneHit]]: One list per query, most similar first.
     """
     if isinstance(k, bool) or not isinstance(k, int):
         raise ValueError(f"k must be an int. Got {k!r}.")
@@ -175,7 +160,7 @@ def lookup_scenes(
         parts = np.array(saved["part"], copy=True)
     index = faiss.read_index(str(directory / INDEX_FILENAME))
     queries = _query_matrix(query, index.d)
-    # Same normalization as build_scene_index, so the score stays cosine.
+    # Scale the queries to length 1 as well, so the scores stay cosine similarity
     faiss.normalize_L2(queries)
     neighbor_count = min(k, index.ntotal)
     scores, ids = index.search(queries, neighbor_count)

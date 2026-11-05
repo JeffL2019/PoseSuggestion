@@ -17,7 +17,7 @@ One shard is used so a Colab run does not pull every zip.
 
 From the repo root:
 
-    python temp-inbox/compare_model_flops.py
+    python evaluation/mask_comparison/compare_model_flops.py
 """
 
 from __future__ import annotations
@@ -28,8 +28,11 @@ import zipfile
 from pathlib import Path
 from typing import BinaryIO
 
-_INBOX = Path(__file__).resolve().parent
-sys.path.insert(0, str(_INBOX))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "experimentation" / "yolo26"))
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402

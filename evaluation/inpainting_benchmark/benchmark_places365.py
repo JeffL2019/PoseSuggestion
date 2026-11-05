@@ -20,13 +20,13 @@ from huggingface_hub import hf_hub_download
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 from birder.inference.classification import infer_image
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(PROJECT_ROOT))
-sys.path.insert(0, str(PROJECT_ROOT / "temp-inbox"))
-sys.path.insert(0, str(PROJECT_ROOT / "Telea_Inpainting"))
+HERE = Path(__file__).resolve().parent
+PROJECT_ROOT = HERE.parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+sys.path.insert(0, str(PROJECT_ROOT / "experimentation" / "diffusion"))
 
-from Diffusion.diffusion_inpainting import DiffusionInpainter
-from inpainting import telea_inpaint
+from diffusion_inpainting import DiffusionInpainter
+from telea_inpainting import telea_inpaint
 from person_mask_mask2former import Mask2FormerPersonMasker
 
 PLACES365_MODEL_REPO = "kakilangit/resnet50places365"
@@ -546,7 +546,7 @@ def run_benchmark(args: argparse.Namespace) -> None:
         "dataset": (
             "Places365 labeled validation list"
             if args.source == "places365"
-            else "local Diffusion/test-data original photos (unlabeled)"
+            else "local test-data original photos (unlabeled)"
             if args.source == "test-data"
             else "JeffL2019/D2KPoseDataset InstaPose photos (unlabeled)"
         ),
@@ -739,10 +739,10 @@ def main() -> None:
     parser.add_argument(
         "--data-root",
         type=Path,
-        default=PROJECT_ROOT / "Diffusion" / "test-data",
+        default=HERE / "test-data",
         help=(
             "Image root for source=places365 or test-data "
-            "(default: Diffusion/test-data)."
+            "(default: evaluation/inpainting_benchmark/test-data)."
         ),
     )
     parser.add_argument(

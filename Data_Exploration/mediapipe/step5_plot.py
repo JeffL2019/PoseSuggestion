@@ -1,7 +1,11 @@
-"""Step 5: squash the 44 dimensions down to 2 so the poses can be drawn.
+"""
+Step 5: Flatten the 44-number poses down to 2D with PCA so they can be plotted.
 
-PCA finds the two directions along which poses differ most and plots every
-pose on those two axes.
+PCA finds the two directions along which the poses differ most, and every pose
+is plotted on those two axes.
+
+Results:
+    data_exploration/mediapipe/figures/pose_space.png
 """
 import matplotlib
 matplotlib.use("Agg")
@@ -12,12 +16,17 @@ from sklearn.decomposition import PCA
 
 from common import knee_drop, load_poses, out_dir, save_fig
 
-# sample size drawn from 236k to plot
+# Number of poses drawn, out of 236k, so the plot stays readable
 SAMPLE = 40000
 
 
 def plot(out_root):
-    """Draw pose space coloured by cluster and by knee drop."""
+    """
+    Plot the poses in 2D, colored by cluster and by knee drop.
+
+    Args:
+        out_root (str): The output folder.
+    """
     X, _ = load_poses(out_root)
     labels = pd.read_parquet(
         out_dir(out_root) / "cluster_assignments.parquet").cluster.values

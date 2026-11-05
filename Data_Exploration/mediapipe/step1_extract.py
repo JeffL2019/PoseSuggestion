@@ -1,7 +1,12 @@
-"""Step 1: stream every photo from Hugging Face and find its pose with MediaPipe.
+"""
+Step 1: Find the pose in every photo with MediaPipe.
 
-Photos arrive in batches from the InstaPose zip shards, one shard at a time.
-Landmarks are saved per shard, so a rerun skips shards that are already done.
+Photos stream from Hugging Face one zip at a time. The landmarks are saved per zip,
+so a rerun skips zips that are already done.
+
+Results:
+    out_root/extracted/<zip>_landmarks.npy    33 landmarks (x, y, z, visibility) per photo
+    out_root/extracted/<zip>_index.parquet    Photo names and whether a pose was found
 """
 import time
 import urllib.request
@@ -15,13 +20,18 @@ from common import MODEL_PATH, MODEL_URL, PARTS, out_dir
 from instapose_zip_dataset import instapose_zip_loader
 
 BATCH = 64       # photos per batch from the loader
-WORKERS = 4      # MediaPipe processes running side by side
+WORKERS = 4      # MediaPipe processes running at the same time
 
 _landmarker = None
 
 
 def extract(out_root):
-    """Find the pose in every photo and save the landmarks shard by shard."""
+    """
+    Find the pose in every photo and save the landmarks zip by zip.
+
+    Args:
+        out_root (str): The output folder.
+    """
     od = out_dir(out_root)
     od.mkdir(parents=True, exist_ok=True)
     done = {p for p in PARTS if (od / f"{p}_index.parquet").exists()}
@@ -35,13 +45,12 @@ def extract(out_root):
         seen, start = 0, time.time()
         with Pool(WORKERS, initializer=_start_worker) as pool:
             for batch in instapose_zip_loader(batch_size=BATCH):
-                # The loader still downloads finished shards; their photos are
-                # just skipped here.
+                # The loader still downloads zips that are already done, so skip their photos here
                 todo = [i for i, p in enumerate(batch["part"]) if p not in done]
                 found = pool.map(_detect, [np.asarray(batch["image"][i]) for i in todo])
 
                 for i, lm in zip(todo, found):
-                    # Shards arrive in order, so a new part means the last one is finished.
+                    # Zips arrive in order, so a new zip name means the last one is finished
                     if batch["part"][i] != part:
                         if part is not None:
                             _save(od, part, names, landmarks)
@@ -56,7 +65,7 @@ def extract(out_root):
         if part is not None:
             _save(od, part, names, landmarks)
 
-    # Totals across every shard.
+    # Totals across every zip
     total = detected = 0
     for p in PARTS:
         index = pd.read_parquet(od / f"{p}_index.parquet")
@@ -66,10 +75,10 @@ def extract(out_root):
 
 
 def _start_worker():
-    """Each worker process loads its own copy of the MediaPipe model."""
+    """Load a copy of the MediaPipe model in each worker process."""
     global _landmarker
     from mediapipe.tasks.python import BaseOptions, vision
-    # CPU delegate: the GPU path crashes on Apple Silicon.
+    # Run on the CPU because the GPU option crashes on Apple Silicon
     options = vision.PoseLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=str(MODEL_PATH),
                                  delegate=BaseOptions.Delegate.CPU),
@@ -79,7 +88,15 @@ def _start_worker():
 
 
 def _detect(pixels):
-    """The 33 landmarks (x, y, z, visibility) in one photo, or None if no pose."""
+    """
+    Find the pose in one photo.
+
+    Args:
+        pixels (np.ndarray): RGB photo.
+
+    Returns:
+        np.ndarray: (33, 4) landmarks as x, y, z, visibility, or None if no pose was found.
+    """
     result = _landmarker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels))
     if not result.pose_landmarks:
         return None
@@ -88,12 +105,20 @@ def _detect(pixels):
 
 
 def _save(od, part, names, landmarks):
-    """Write one shard's landmarks and an index of which photos had a pose."""
+    """
+    Save one zip's landmarks and a table of which photos had a pose.
+
+    Args:
+        od (Path): Folder to save in.
+        part (str): Zip file name.
+        names (list[str]): Photo names.
+        landmarks (list): (33, 4) array per photo, or None if no pose was found.
+    """
     status = ["ok" if lm is not None else "no_pose" for lm in landmarks]
     stacked = np.stack([lm if lm is not None else np.zeros((33, 4), np.float32)
                         for lm in landmarks])
     np.save(od / f"{part}_landmarks.npy", stacked)
-    # Index written last: a shard only counts as done once both files exist.
+    # Saved last, so a zip only counts as done once both files exist
     pd.DataFrame({"filename": names, "status": status}).to_parquet(
         od / f"{part}_index.parquet", index=False)
     print(f"{part}: {len(names)} photos, {status.count('ok')} with a pose")

@@ -1,17 +1,17 @@
-"""Build a ViT-L/16 and Telea scene index from the streamed InstaPose photos.
+"""Build a YOLO and Telea scene index from the streamed InstaPose photos.
 
 One batch is masked, filled, and embedded before the next batch is
-pulled from the loader. The person masker is Mask2Former. The fill is
-Telea. The embedder is ViT-L/16. The matrix is written when the stream
-ends, and the FAISS index is built from that file.
+pulled from the loader. The person masker is YOLO26 segmentation. The
+fill is Telea. The embedder is the YOLO26 classifier. The matrix is
+written when the stream ends, and the FAISS index is built from that
+file.
 
 Hugging Face reads HF_TOKEN from the environment. The first run
-downloads the Mask2Former Swin-Large checkpoint and the ViT-L/16
-ImageNet-1K weights.
+downloads the two YOLO26 nano checkpoints.
 
 From the repo root:
 
-    python temp-inbox/build_vitl16_telea_index.py
+    python experimentation/yolo26/build_yolo_telea_index.py
 """
 
 from __future__ import annotations
@@ -24,27 +24,22 @@ from pathlib import Path
 # the second load aborts the process on Windows.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
-_INBOX = Path(__file__).resolve().parent
-sys.path.insert(0, str(_INBOX))
-sys.path.insert(0, str(_INBOX.parent / "Telea_Inpainting"))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "src"))
 
 from embed_inpainted_scenes import embed_inpainted_scenes  # noqa: E402
-from inpainting import TeleaInpainter  # noqa: E402
+from telea_inpainting import TeleaInpainter  # noqa: E402
 from instapose_zip_dataset import instapose_zip_loader  # noqa: E402
-from person_mask_mask2former import Mask2FormerPersonMasker  # noqa: E402
-from scene_embeddings_vitl16 import (  # noqa: E402
-    EMBEDDING_DIM,
-    VitL16SceneEmbedder,
-)
+from person_mask_yolo26 import Yolo26PersonMasker  # noqa: E402
+from scene_embeddings_yolo26 import Yolo26SceneEmbedder  # noqa: E402
 from scene_index import build_scene_index  # noqa: E402
 
-# InstaPose cites Mask2Former at 50.1 AP on COCO instance segmentation.
-# That checkpoint is Swin-Large.
-MASK_MODEL = "facebook/mask2former-swin-large-coco-instance"
-# Swin-Large and ViT-L/16 both stay loaded in fp32. Lower this if the
-# GPU runs out of memory. Telea fills one batch across CPU cores.
-BATCH_SIZE = 16
-OUTPUT_DIR = _INBOX / "vitl16_telea_index"
+# Nano segmentation and classification saturate well below an A100.
+# Telea fills the photos in one batch across CPU cores.
+BATCH_SIZE = 64
+OUTPUT_DIR = ROOT / "data" / "library_yolo26"
 EMBEDDINGS_PATH = OUTPUT_DIR / "embeddings.npz"
 INDEX_DIR = OUTPUT_DIR / "index"
 
@@ -71,17 +66,17 @@ def _filled_batches(loader, masker, inpainter):
 
 def main() -> None:
     """Stream the dataset and write the embeddings matrix and the index."""
-    print("Loading the Mask2Former masker and the ViT-L/16 scene embedder.")
-    masker = Mask2FormerPersonMasker(model_name=MASK_MODEL)
+    print("Loading the YOLO26 masker and the YOLO26 scene embedder.")
+    masker = Yolo26PersonMasker()
     inpainter = TeleaInpainter()
-    embedder = VitL16SceneEmbedder()
+    embedder = Yolo26SceneEmbedder()
     loader = instapose_zip_loader(batch_size=BATCH_SIZE)
     print(f"Streaming batches of {BATCH_SIZE}.")
     embeddings_path = embed_inpainted_scenes(
         _filled_batches(loader, masker, inpainter),
         EMBEDDINGS_PATH,
         embedder,
-        embedding_dim=EMBEDDING_DIM,
+        embedding_dim=embedder.embedding_dim,
     )
     print(f"Wrote {embeddings_path}")
     index_dir = build_scene_index(embeddings_path, INDEX_DIR)

@@ -1,4 +1,11 @@
-"""Step 4: group the poses with k-means and show what each group looks like."""
+"""
+Step 4: Group the poses with k-means and show what each group looks like.
+
+Results:
+    data_exploration/mediapipe/figures/cluster_centroids.png    The average pose of each cluster
+    data_exploration/mediapipe/figures/cluster_examples.png     Real photos closest to each average
+    out_root/extracted/cluster_assignments.parquet              The cluster of every photo
+"""
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -8,11 +15,18 @@ from sklearn.cluster import KMeans
 
 from common import PHOTO_PART, draw_pose, load_poses, out_dir, photos, save_fig
 
-# photos shown per cluster
+# Photos shown per cluster
 EXAMPLES = 5
 
+
 def cluster(out_root, k=12):
-    """Fit k-means, then draw each group's average pose and nearest photos."""
+    """
+    Run k-means, then draw each cluster's average pose and its closest photos.
+
+    Args:
+        out_root (str): The output folder.
+        k (int): Number of clusters. Default 12.
+    """
     X, index = load_poses(out_root)
     print(f"clustering {len(X)} poses into {k} groups")
 
@@ -23,10 +37,10 @@ def cluster(out_root, k=12):
     for c in range(k):
         print(f"  cluster {c:>2}: {sizes[c]:>7} poses ({sizes[c]/len(X)*100:.1f}%)")
 
-    # Biggest group first, so the figures read in a sensible order.
+    # Largest cluster first
     order = sizes.index.tolist()
 
-    # One skeleton per group (average of every pose in the cluster)
+    # One stick figure per cluster, showing the average of its poses
     rows = (k + 5) // 6
     fig, axes = plt.subplots(rows, 6, figsize=(14, 2.9 * rows))
     axes = axes.ravel()
@@ -39,8 +53,7 @@ def cluster(out_root, k=12):
     plt.tight_layout()
     save_fig(fig, "cluster_centroids.png")
 
-    # Show real photos from each group: the closest few within one shard, so
-    # only that shard has to be downloaded.
+    # Real photos closest to each cluster's average, taken from one zip so only that zip is downloaded
     distances = km.transform(X)
     in_part = (index.part == PHOTO_PART).values
     picks = []

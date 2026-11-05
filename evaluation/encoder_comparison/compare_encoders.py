@@ -5,10 +5,10 @@ ViT-L/16 (vision transformers). Each encodes the same 1,300 Places365 photos.
 13 scenes, 100 photos each. Every photo then searches the other 1,299, and a hit is a match from the same scene.
 
     How to run:
-    python CNN_encoder/compare_encoders.py data
+    python evaluation/encoder_comparison/compare_encoders.py data
 
 Places365 (about 500 MB) and the model weights download the first time.
-Results go in CNN_encoder/results/.
+Results go in evaluation/encoder_comparison/results/.
 """
 import sys
 import time
@@ -174,5 +174,5 @@ def main(data_root):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        sys.exit("Give a data folder, e.g. python CNN_encoder/compare_encoders.py data")
+        sys.exit("Give a data folder, e.g. python evaluation/encoder_comparison/compare_encoders.py data")
     main(sys.argv[1])

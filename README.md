@@ -1,12 +1,82 @@
 # PoseSuggestion
-Capstone project for COMP 549 DSCI 535 901
 
-## Project folders
+Scene-aware pose suggestions. Given a photo of a place, the system returns poses that real people
+used in similar-looking places.
 
-- `Data_Exploration/` contains the pose dataset analysis pipeline.
-- `Diffusion/` contains Stable Diffusion image inpainting tools. See
-  [Diffusion/README.md](Diffusion/README.md) for setup and use.
-- `Places365_Benchmark/` compares Telea and diffusion inpainting on labeled
-  Places365 validation images. See
-  [Places365_Benchmark/README.md](Places365_Benchmark/README.md) for setup
-  and usage.
+Capstone project for COMP 549 / DSCI 535, Rice University. It rebuilds and tests the pipeline from
+[InstaPose](https://openaccess.thecvf.com/content/ICCV2025W/SAUAFG/papers/Ji_InstaPose_Scene-Aware_Pose_Recommendation_via_Vision_Transformers_and_Diversity-Optimized_Reranking_ICCVW_2025_paper.pdf)
+(Ji & Hsiao, ICCV Workshops 2025).
+
+![Pipeline overview](assets/pipeline_overview.png)
+
+## How it works
+
+**Building the library (once, offline).** Every photo in the InstaPose-247k dataset is processed:
+
+1. **Mask** the person (Mask2Former).
+2. **Inpaint** the masked area so only the background is left (Telea).
+3. **Encode** the background into a 1,024-number vector (ViT-L/16).
+4. **Index** all vectors with FAISS for fast similarity search.
+
+Separately, each photo's pose is extracted with MediaPipe and stored with the same photo name.
+
+**Suggesting poses (per user photo).** The user's photo goes through the same mask, inpaint and
+encode steps. FAISS returns the 500 most similar library scenes, a greedy DPP keeps 20 that are
+relevant but varied, and the poses from those 20 photos are returned.
+
+## Repository structure
+
+```
+PoseSuggestion/
+├── src/                  The main pipeline: data loading, masking, inpainting, encoding, indexing
+├── data_exploration/     Pose extraction and analysis of the dataset (MediaPipe)
+├── evaluation/           Comparisons behind our design choices
+│   ├── encoder_comparison/     CNN vs. vision transformer on Places365
+│   ├── inpainting_benchmark/   Telea vs. diffusion inpainting
+│   └── mask_comparison/        Mask2Former vs. YOLO26 masks
+├── experimentation/      Alternatives we tried and set aside (diffusion inpainting, YOLO26)
+├── assets/               Images used in this README
+├── data/                 Downloaded data and outputs (not committed)
+└── requirements.txt
+```
+
+Each folder has its own README with details and run commands.
+
+## Setup
+
+```
+conda create -n pose python=3.12 -y
+conda activate pose
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124   # GPU; see note below
+pip install -r requirements.txt
+```
+
+Choose the PyTorch command for your OS and CUDA version at <https://pytorch.org/get-started/locally/>.
+On a Mac or a machine without a GPU, skip that line; `requirements.txt` installs the CPU version.
+
+## Data
+
+The photos are the InstaPose-247k dataset (236,520 images), stored as ten zip files in the private
+Hugging Face dataset `JeffL2019/D2KPoseDataset`. The code streams one zip at a time, so the full
+dataset never needs to be on disk. Set a Hugging Face token with access before running anything:
+
+```
+export HF_TOKEN=your_token          # macOS / Linux
+$env:HF_TOKEN="your_token"          # Windows PowerShell
+```
+
+Everything the code writes (embeddings, the FAISS index, extracted poses) goes into `data/`.
+
+## Usage
+
+Run everything from the repository root.
+
+```
+python src/build_library.py                    # build the scene library (Mask2Former + Telea + ViT-L/16)
+python data_exploration/data_exploration_main.py data
+python evaluation/encoder_comparison/compare_encoders.py data
+```
+
+## Team
+
+Jeff Luong, Jesse Ingraham, Desirae Sidney, Tarun Sudabathula

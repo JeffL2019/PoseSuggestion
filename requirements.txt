@@ -1,33 +1,47 @@
-# PoseSuggestion — all packages, for every part of the project.
+# PoseSuggestion: every package the project uses, in one environment.
 #
 #   conda create -n pose python=3.12 -y
 #   conda activate pose
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124   # GPU (skip on Mac / CPU)
 #   pip install -r requirements.txt
 #
-# Built and tested on Python 3.12. Newer versions may not have a mediapipe
-# wheel for your platform.
+# Pick the PyTorch command for your OS and CUDA version at https://pytorch.org/get-started/locally/
+# Built and tested on Python 3.12.
 
 # Shared
-numpy>=1.24
+numpy>=1.24,<3
 pandas>=2.0
 pyarrow>=14.0
-pillow>=10.0
+pillow>=10.0,<13
+matplotlib>=3.7
+scikit-learn>=1.3,<2
+scipy>=1.10,<2
 
 # Loading photos from the Hugging Face dataset
-huggingface_hub>=0.23
+huggingface_hub>=0.34,<1.0
 
-# Data exploration — clustering and figures
-matplotlib>=3.7
-scikit-learn>=1.3
-
-# Pose extraction. Pinned exactly: mediapipe 1.0.x crashes on Apple Silicon
-# inside its Metal helper, even with the CPU delegate set.
-mediapipe==0.10.32
-opencv-python>=4.8
-
-# Scene encoding — ResNet-50 and ViT
+# Models: ViT-L/16 encoder and Mask2Former
 torch>=2.2
 torchvision>=0.17
+transformers==4.49.0
+
+# Telea inpainting and image handling
+opencv-python>=4.8,<5
 
 # Similarity search over scene embeddings
 faiss-cpu>=1.8
+
+# Pose extraction. Pinned exactly: mediapipe 1.0.x crashes on Apple Silicon
+# inside its Metal helper, even with the CPU delegate set.
+# Note: data_exploration/pose_embeddings/ uses the older mp.solutions API
+# (mediapipe<0.10.21) and does not run with this version.
+mediapipe==0.10.32
+
+# Evaluation only
+pycocotools        # mask comparison on COCO
+birder>=0.0.7      # Places365 scene classifier for the inpainting benchmark
+
+# Experimentation only: diffusion inpainting and YOLO26
+diffusers==0.35.2
+accelerate==1.10.1
+ultralytics

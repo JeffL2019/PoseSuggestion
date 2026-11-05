@@ -17,12 +17,11 @@ reconstruction quality.
 
 ## Use the Places365 validation set
 
-Install the project dependencies and the inpainting dependencies:
+Install the project dependencies (the root `requirements.txt` includes the
+diffusion and Places365 classifier packages):
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pip install -r Diffusion\requirements.txt
-.\.venv\Scripts\python.exe -m pip install -r Places365_Benchmark\requirements.txt
 ```
 
 Download/extract the Places365 validation images and validation label list
@@ -37,11 +36,11 @@ when resolving the images.
 From the repository root, run a deterministic 100-image subset:
 
 ```powershell
-.\.venv\Scripts\python.exe Places365_Benchmark\benchmark_places365.py `
+.\.venv\Scripts\python.exe evaluation\inpainting_benchmark\benchmark_places365.py `
   --data-root "C:\path\to\places365\val_256" `
   --labels "C:\path\to\places365\places365_val.txt" `
   --limit 100 `
-  --output "Places365_Benchmark\results"
+  --output "evaluation\inpainting_benchmark\results"
 ```
 
 The first run downloads the Places365-trained RoPE ViT classifier and labels
@@ -55,20 +54,20 @@ computationally expensive, particularly on CPU.
 ## Use the existing sample photos
 
 By default, the benchmark uses all original photos in
-`Diffusion/test-data/`. Existing files whose names end in `_inpainted` or
+`test-data/` (in this folder). Existing files whose names end in `_inpainted` or
 `_mask` are excluded, so the existing input samples are benchmarked rather
 than their prior outputs or masks. These images do not include Places365
 scene labels, so ground-truth Top-1/Top-5 accuracy is not reported; scene
 category agreement with each original and timings remain available.
 
 ```powershell
-.\.venv\Scripts\python.exe Places365_Benchmark\benchmark_places365.py `
+.\.venv\Scripts\python.exe evaluation\inpainting_benchmark\benchmark_places365.py `
   --source test-data `
-  --output "Places365_Benchmark\test_results"
+  --output "evaluation\inpainting_benchmark\test_results"
 ```
 
 Pass `--limit` to run a smaller subset. Input samples remain in
-`Diffusion/test-data/`; the benchmark writes only inpainted results and
+`test-data/`; the benchmark writes only inpainted results and
 metrics into the output folder.
 
 ## Use additional InstaPose photos
@@ -79,11 +78,11 @@ labels, so this mode reports prediction agreement and timings rather than
 ground-truth accuracy.
 
 ```powershell
-.\.venv\Scripts\python.exe Places365_Benchmark\benchmark_places365.py `
+.\.venv\Scripts\python.exe evaluation\inpainting_benchmark\benchmark_places365.py `
   --source huggingface `
   --limit 10 `
   --inference-steps 5 `
-  --output "Places365_Benchmark\huggingface_results"
+  --output "evaluation\inpainting_benchmark\huggingface_results"
 ```
 
 The downloaded source photos are kept under `source_images/` within the

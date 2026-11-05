@@ -5,7 +5,7 @@ photos are drawn from that shard. Each photo is masked with Mask2Former
 Swin-Large (the InstaPose checkpoint) and with YOLO26 nano (the mobile
 checkpoint). Person pixels keep their color and the rest of the frame is
 black. The run writes one PNG per photo plus overview.png under
-temp-inbox/mask_compare/.
+data/mask_comparison/instapose/.
 
 Hugging Face reads HF_TOKEN from the environment. The first run downloads
 that shard (about 370 MB), the Swin-Large weights, and yolo26n-seg.pt.
@@ -13,8 +13,8 @@ One shard is used so a Colab run does not pull every zip.
 
 From the repo root:
 
-    python temp-inbox/compare_person_masks.py
-    python temp-inbox/compare_person_masks.py 12
+    python evaluation/mask_comparison/compare_person_masks.py
+    python evaluation/mask_comparison/compare_person_masks.py 12
 """
 
 from __future__ import annotations
@@ -30,8 +30,11 @@ from typing import TypedDict
 # the second load aborts the process on Windows.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
-_INBOX = Path(__file__).resolve().parent
-sys.path.insert(0, str(_INBOX))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "experimentation" / "yolo26"))
 
 import matplotlib
 
@@ -57,7 +60,7 @@ SEED: int | None = None
 # InstaPose cites this checkpoint at 50.1 AP on COCO instance segmentation.
 INSTAPOSE_MODEL = "facebook/mask2former-swin-large-coco-instance"
 MOBILE_MODEL = "yolo26n-seg.pt"
-OUTPUT_DIR = _INBOX / "mask_compare"
+OUTPUT_DIR = ROOT / "data" / "mask_comparison" / "instapose"
 
 
 class _Sample(TypedDict):
@@ -82,7 +85,7 @@ def _sample_count() -> int:
     if len(sys.argv) == 2 and sys.argv[1].isdigit() and int(sys.argv[1]) >= 1:
         return int(sys.argv[1])
     raise SystemExit(
-        "Usage: python temp-inbox/compare_person_masks.py [N]"
+        "Usage: python evaluation/mask_comparison/compare_person_masks.py [N]"
     )
 
 

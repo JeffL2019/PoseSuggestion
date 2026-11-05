@@ -17,7 +17,7 @@ about 241 MB; only the keypoints file is kept) and the two checkpoints.
 Requires pycocotools, transformers, ultralytics, and matplotlib. From the
 repo root:
 
-    python temp-inbox/compare_coco_masks.py
+    python evaluation/mask_comparison/compare_coco_masks.py
 """
 
 from __future__ import annotations
@@ -35,8 +35,11 @@ from typing import Any, TypedDict
 import numpy as np
 from PIL import Image
 
-_INBOX = Path(__file__).resolve().parent
-sys.path.insert(0, str(_INBOX))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "experimentation" / "yolo26"))
 
 ANNOTATIONS_URL = (
     "http://images.cocodataset.org/annotations/annotations_trainval2017.zip"
@@ -44,7 +47,7 @@ ANNOTATIONS_URL = (
 KEYPOINTS_MEMBER = "annotations/person_keypoints_val2017.json"
 INSTAPOSE_MODEL = "facebook/mask2former-swin-large-coco-instance"
 MOBILE_MODEL = "yolo26n-seg.pt"
-OUTPUT_DIR = _INBOX / "coco_mask_metrics"
+OUTPUT_DIR = ROOT / "data" / "mask_comparison" / "coco"
 _FACE_KEYPOINTS = 5
 _BODY_KEYPOINTS = 12
 _COLUMNS = (
