@@ -1,7 +1,7 @@
 # Data Exploration
 
 Extracts the pose from every photo in the dataset and checks what kinds of poses it contains.
-The pose vectors made here are also the pose library the pipeline returns suggestions from.
+The pipeline's pose library (`src/build_library.py`) uses the same pose extraction and normalization.
 
 ## How to run
 
