@@ -18,7 +18,8 @@ Capstone project for COMP 549 / DSCI 535, Rice University. It rebuilds and tests
 3. **Encode** the background into a 1,024-number vector (ViT-L/16).
 4. **Index** all vectors with FAISS for fast similarity search.
 
-Separately, each photo's pose is extracted with MediaPipe and stored with the same photo name.
+In the same pass, each original photo's pose is found with MediaPipe and saved to a pose library,
+keyed by the same photo name and zip file as the index.
 
 **Suggesting poses (per user photo).** The user's photo goes through the same mask, inpaint and
 encode steps. FAISS returns the 500 most similar library scenes, a greedy DPP keeps 20 that are
@@ -67,7 +68,7 @@ Everything the code writes (embeddings, the FAISS index, extracted poses) goes i
 Run everything from the repository root.
 
 ```
-python src/build_library.py                    # build the scene library (Mask2Former + Telea + ViT-L/16)
+python src/build_library.py                    # build the scene library and the pose library
 python data_exploration/data_exploration_main.py data
 python evaluation/encoder_comparison/compare_encoders.py data
 ```
