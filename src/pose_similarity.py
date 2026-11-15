@@ -80,35 +80,6 @@ def compare_poses(query: np.ndarray, candidates: np.ndarray) -> PoseComparison:
     return PoseComparison(score, distances)
 
 
-def _candidate_count(comparison: PoseComparison) -> int:
-    """
-    Return how many candidates the comparison describes.
-
-    Args:
-        comparison (PoseComparison): Batch result from compare_poses.
-
-    Returns:
-        int: The shared row count.
-
-    Raises:
-        ValueError: The score and distances describe different candidates.
-    """
-    score = np.asarray(comparison.score)
-    distances = np.asarray(comparison.distances)
-    if score.ndim != 1:
-        raise ValueError(
-            "comparison.score must have shape (N,). "
-            f"Got {tuple(score.shape)}."
-        )
-    count = int(score.shape[0])
-    if distances.shape != (count, JOINT_COUNT):
-        raise ValueError(
-            "comparison.distances must have one distance per joint. "
-            f"Got {tuple(distances.shape)} for {count} scores."
-        )
-    return count
-
-
 def nearest_poses(comparison: PoseComparison, k: int) -> np.ndarray:
     """
     Return the closest candidates, lowest score first.
@@ -127,13 +98,11 @@ def nearest_poses(comparison: PoseComparison, k: int) -> np.ndarray:
         k and the number of candidates.
 
     Raises:
-        ValueError: k is not an int of at least 1, or the comparison
-        fields do not describe the same candidates.
+        ValueError: k is not an int of at least 1.
     """
     if isinstance(k, bool) or not isinstance(k, int):
         raise ValueError(f"k must be an int. Got {k!r}.")
     if k < 1:
         raise ValueError(f"k must be at least 1. Got {k}.")
-    _candidate_count(comparison)
-    order = np.argsort(np.asarray(comparison.score), kind="stable")
+    order = np.argsort(comparison.score, kind="stable")
     return order[:k]
