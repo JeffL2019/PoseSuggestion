@@ -23,7 +23,9 @@ keyed by the same photo name and zip file as the index.
 
 **Suggesting poses (per user photo).** The user's photo goes through the same mask, inpaint and
 encode steps. FAISS returns the 500 most similar library scenes, a greedy DPP keeps 20 that are
-relevant but varied, and the poses from those 20 photos are returned.
+relevant but varied, and the poses from those 20 photos are returned. Each pose also comes with
+plain-language guidance: a description of the pose if no one is in the photo, or step-by-step changes
+from the person's current pose if someone is.
 
 ## Repository structure
 

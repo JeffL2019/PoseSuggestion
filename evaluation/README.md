@@ -7,6 +7,7 @@ Comparisons behind the main design choices in `src/`. Each folder has its own RE
 | `encoder_comparison/` | Which model should encode the scenes? | ResNet-50 and ResNet-152 (CNNs) vs. ViT-B/16 and ViT-L/16 (vision transformers) |
 | `inpainting_benchmark/` | Which method should fill in the person? | Telea vs. Stable Diffusion inpainting |
 | `mask_comparison/` | Which model should mask the person? | Mask2Former vs. YOLO26 |
+| `pose_guidance/` | Do the guidance sentences match the photos? | Generated descriptions vs. real photos |
 
 Run everything from the repository root. Large downloads and outputs go in `data/`, which is not committed.
 
