@@ -132,8 +132,9 @@ def _query_matrix(query: torch.Tensor, width: int) -> np.ndarray:
     return matrix
 
 
-def lookup_scenes(
-    index_dir: str | Path,
+def lookup_scene_files(
+    index_path: str | Path,
+    labels_path: str | Path,
     query: torch.Tensor,
     k: int = 5,
 ) -> list[list[SceneHit]]:
@@ -143,7 +144,8 @@ def lookup_scenes(
     The query must come from the same encoder that built the index.
 
     Args:
-        index_dir (str | Path): Folder saved by build_scene_index.
+        index_path (str | Path): The FAISS index file.
+        labels_path (str | Path): The labels file saved with that index.
         query (torch.Tensor): Encoder output, shape (queries, width).
         k (int): Number of results per query. Default 5.
 
@@ -154,11 +156,10 @@ def lookup_scenes(
         raise ValueError(f"k must be an int. Got {k!r}.")
     if k < 1:
         raise ValueError(f"k must be at least 1. Got {k}.")
-    directory = Path(index_dir)
-    with np.load(directory / LABELS_FILENAME) as saved:
+    with np.load(labels_path) as saved:
         names = np.array(saved["name"], copy=True)
         parts = np.array(saved["part"], copy=True)
-    index = faiss.read_index(str(directory / INDEX_FILENAME))
+    index = faiss.read_index(str(index_path))
     queries = _query_matrix(query, index.d)
     # Scale the queries to length 1 as well, so the scores stay cosine similarity
     faiss.normalize_L2(queries)
@@ -178,3 +179,30 @@ def lookup_scenes(
             )
         hits.append(row)
     return hits
+
+
+def lookup_scenes(
+    index_dir: str | Path,
+    query: torch.Tensor,
+    k: int = 5,
+) -> list[list[SceneHit]]:
+    """
+    Find the most similar library scenes for each query vector.
+
+    The query must come from the same encoder that built the index.
+
+    Args:
+        index_dir (str | Path): Folder saved by build_scene_index.
+        query (torch.Tensor): Encoder output, shape (queries, width).
+        k (int): Number of results per query. Default 5.
+
+    Returns:
+        list[list[SceneHit]]: One list per query, most similar first.
+    """
+    directory = Path(index_dir)
+    return lookup_scene_files(
+        directory / INDEX_FILENAME,
+        directory / LABELS_FILENAME,
+        query,
+        k,
+    )
