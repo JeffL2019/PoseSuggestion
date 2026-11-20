@@ -8,6 +8,7 @@ Comparisons behind the main design choices in `src/`. Each folder has its own RE
 | `inpainting_benchmark/` | Which method should fill in the person? | Telea vs. Stable Diffusion inpainting |
 | `mask_comparison/` | Which model should mask the person? | Mask2Former vs. YOLO26 |
 | `pose_guidance/` | Do the guidance sentences match the photos? | Generated descriptions vs. real photos |
+| `pose_retrieval/` | Within the nearest scenes, is the closest pose better than a random one, and is a DPP subset more diverse than a random subset? | `evaluate_retrieved_pose_similarity.py` and `evaluate_retrieved_pose_diversity.py` |
 
 Run everything from the repository root. Large downloads and outputs go in `data/`, which is not committed.
 
