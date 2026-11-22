@@ -1,4 +1,4 @@
-"""Load a seeded sample of scenes and their nearest library neighbors."""
+"""Load the pose library and search the scene index."""
 
 from __future__ import annotations
 
@@ -17,30 +17,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from pose_library import PoseLibrary
 
-SAMPLE_COUNT = 5
 NEIGHBOR_COUNT = 200
-
-
-def load_random_queries(embeddings_path, count, seed):
-    """
-    Load a random set of rows from the scene embedding matrix.
-
-    Args:
-        embeddings_path (str | Path): .npz with embeddings, name, and part.
-        count (int): How many rows to load.
-        seed (int): Seed for the row draw.
-
-    Returns:
-        tuple: Vectors, photo names, and zip names.
-    """
-    rng = np.random.default_rng(seed)
-    with np.load(embeddings_path, mmap_mode="r") as saved:
-        total = int(saved["embeddings"].shape[0])
-        chosen = rng.choice(total, size=min(count, total), replace=False)
-        matrix = np.array(saved["embeddings"][chosen], dtype=np.float32, copy=True)
-        names = np.array(saved["name"][chosen], copy=True)
-        parts = np.array(saved["part"][chosen], copy=True)
-    return matrix, names, parts
 
 
 def open_scene_index(index_path, labels_path):
@@ -82,24 +59,6 @@ def search_matrix(index, matrix, k):
     faiss.normalize_L2(queries)
     neighbor_count = min(k, index.ntotal)
     return index.search(queries, neighbor_count)
-
-
-def search_neighbors(index_path, labels_path, matrix, k):
-    """
-    Search the FAISS index for the nearest scenes of each query.
-
-    Args:
-        index_path (str | Path): index.faiss.
-        labels_path (str | Path): labels.npz saved with that index.
-        matrix (np.ndarray): Query vectors, shape (rows, width).
-        k (int): How many scenes to return per query.
-
-    Returns:
-        tuple: Label names, label zip names, scores, and label row ids.
-    """
-    names, parts, index = open_scene_index(index_path, labels_path)
-    scores, row_ids = search_matrix(index, matrix, k)
-    return names, parts, scores, row_ids
 
 
 def neighbor_pool(
