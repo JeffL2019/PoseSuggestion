@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "evaluation" / "pose_retrieval"))
 
 from evaluate_dpp_vs_neighbor_diversity import diversity_score, evaluate as evaluate_diversity
 from evaluate_dpp_vs_neighbor_pose import evaluate as evaluate_dpp_similarity
+from evaluate_neighbor_vs_library_pose_sweep import evaluate as evaluate_pool_sweep
 from evaluate_neighbor_vs_library_pose import (
     evaluate as evaluate_similarity,
     random_dataset_pose,
@@ -50,6 +51,35 @@ def _embeddings(path):
         part=np.array(["part", "part", "part", "part"]),
     )
     return path
+
+
+def test_pool_sweep_writes_one_row_per_pool_size(tmp_path):
+    embeddings = _embeddings(tmp_path / "embeddings.npz")
+    index_dir = build_scene_index(embeddings, tmp_path / "index")
+    poses = _library(tmp_path / "poses.npz")
+
+    summary = evaluate_pool_sweep(
+        embeddings,
+        index_dir / "index.faiss",
+        index_dir / "labels.npz",
+        poses,
+        tmp_path / "out",
+        seed=0,
+        pool_sizes=(1, 2),
+    )
+
+    saved = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
+    rows = _rows(tmp_path / "out" / "curve.csv")
+    assert summary == saved
+    assert summary["queries"] == 4
+    assert summary["scored"] == 4
+    assert summary["skipped"] == 0
+    assert [row["pool_size"] for row in summary["curve"]] == [1, 2]
+    assert [int(row["pool_size"]) for row in rows] == [1, 2]
+    for row in summary["curve"]:
+        assert row["scored"] == 4
+        assert 0.0 <= row["neighbor_closer"] <= 1.0
+        assert row["library_mean"] == pytest.approx(summary["curve"][0]["library_mean"])
 
 
 def test_spread_poses_score_as_more_diverse_than_copies():
