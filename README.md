@@ -40,6 +40,9 @@ PoseSuggestion/
 ├── experimentation/      Alternatives we tried and set aside (diffusion inpainting, YOLO26)
 ├── assets/               Images used in this README
 ├── data/                 Downloaded data and outputs (not committed)
+├── MMFL_Inpainting/      Isolated adapter for MMFL text-guided inpainting
+├── PowerPaint_Inpainting/ PowerPaint v2 object-removal adapter
+├── Places365_Benchmark/  Telea and diffusion inpainting benchmark
 └── requirements.txt
 ```
 
@@ -73,6 +76,19 @@ Run everything from the repository root.
 python src/build_library.py                    # build the scene library and the pose library
 python data_exploration/data_exploration_main.py data
 python evaluation/encoder_comparison/compare_encoders.py data
+```
+
+For a background-only reranking baseline, pass retrieved scene embeddings directly
+to the comparison DPP. This path does not read or use the pose library:
+
+```python
+from greedy_dpp import greedy_dpp_background_only
+
+selected = greedy_dpp_background_only(
+    background_embeddings,  # shape (N, D), one retrieved scene per row
+    similarity_scores,      # shape (N,), one scene-relevance score per row
+    top_k=20,
+)
 ```
 
 ## Team
