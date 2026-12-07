@@ -11,7 +11,7 @@ The run writes summary.json and scores.csv. summary.json is the evidence.
 scores.csv is one row per scored photo.
 
 Usage (from the repository root):
-    python evaluation/pose_retrieval/evaluate_neighbor_vs_library_pose.py --embeddings data/embeddings.npz --scene-index data/index.faiss --scene-labels data/labels.npz --poses-library data/poses.npz --output-dir data/retrieved_pose_similarity --seed 0
+    python evaluation/pose_retrieval/evaluate_neighbor_vs_library_pose.py --output-dir data/retrieved_pose_similarity --seed 0
 """
 
 from __future__ import annotations
@@ -26,6 +26,8 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
+
+from consts import EMBEDDINGS_PATH, INDEX_PATH, LABELS_PATH, POSES_PATH
 
 from pose_similarity import compare_poses
 from retrieval import (
@@ -259,10 +261,10 @@ def _parse_args(argv):
             "Compare a neighbor pose with a pose from the whole library."
         )
     )
-    parser.add_argument("--embeddings", type=Path, required=True)
-    parser.add_argument("--scene-index", type=Path, required=True)
-    parser.add_argument("--scene-labels", type=Path, required=True)
-    parser.add_argument("--poses-library", type=Path, required=True)
+    parser.add_argument("--embeddings", type=Path, default=EMBEDDINGS_PATH)
+    parser.add_argument("--scene-index", type=Path, default=INDEX_PATH)
+    parser.add_argument("--scene-labels", type=Path, default=LABELS_PATH)
+    parser.add_argument("--poses-library", type=Path, default=POSES_PATH)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=0)
     return parser.parse_args(argv)

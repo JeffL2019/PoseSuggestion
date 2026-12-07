@@ -13,7 +13,7 @@ ImageNet weights. Swin-Large and ViT-L/16 both stay loaded. Lower BATCH_SIZE
 if the GPU runs out of memory.
 
 Usage (from the repository root):
-    python src/build_vitl16_telea_index.py
+    python experimentation/scene_only_index/build_vitl16_telea_index.py
 
 Results:
     data/vitl16_telea_index/embeddings.npz    One vector per photo
@@ -23,11 +23,15 @@ Results:
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 # PyTorch and other libraries each ship their own copy of a math library (OpenMP).
 # Without this line, loading both stops the program on Windows and macOS.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 
 from embed_inpainted_scenes import embed_inpainted_scenes
 from instapose_zip_dataset import instapose_zip_loader
@@ -44,7 +48,6 @@ MASK_MODEL = "facebook/mask2former-swin-large-coco-instance"
 # gives Telea one photo per core. Lower this if the GPU runs out of memory.
 BATCH_SIZE = 48
 
-ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = ROOT / "data" / "vitl16_telea_index"
 EMBEDDINGS_PATH = OUTPUT_DIR / "embeddings.npz"
 INDEX_DIR = OUTPUT_DIR / "index"

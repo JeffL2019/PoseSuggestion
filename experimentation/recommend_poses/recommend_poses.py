@@ -1,7 +1,11 @@
+import sys
 from pathlib import Path
 
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
+
+from consts import LIBRARY_DIR
 from scene_index import lookup_scenes
 from pose_library import PoseLibrary
 from greedy_dpp import greedy_dpp
@@ -9,7 +13,7 @@ from greedy_dpp import greedy_dpp
 
 def recommend_poses(
     query_embedding,
-    library_dir="data/library",
+    library_dir=LIBRARY_DIR,
     exclude: tuple[str, str] | None = None,
 ):
     """Return diverse scene hits with their corresponding pose vectors.
@@ -20,7 +24,7 @@ def recommend_poses(
 
     # Step 1: Retrieve top 500 backgrounds
     faiss_results = lookup_scenes(
-        index_dir=library_dir / "index",
+        index_dir=library_dir,
         query=query_embedding,
         k=500
     )[0]

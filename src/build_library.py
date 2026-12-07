@@ -16,7 +16,8 @@ Usage (from the repository root):
 
 Results:
     data/library/embeddings.npz    One vector per photo, with its name and zip file
-    data/library/index/            The FAISS index and photo names
+    data/library/index.faiss       The FAISS index
+    data/library/labels.npz        The photo name and zip file of each index row
     data/library/poses.npz         One 44-number pose per photo, with its name and zip file
 """
 
@@ -29,6 +30,7 @@ from pathlib import Path
 # Without this line, loading both stops the program on Windows and macOS.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
+from consts import EMBEDDINGS_PATH, LIBRARY_DIR, POSES_PATH
 from embed_inpainted_scenes import embed_inpainted_scenes
 from instapose_zip_dataset import instapose_zip_loader
 from person_mask_mask2former import Mask2FormerPersonMasker
@@ -42,12 +44,6 @@ from telea_inpainting import TeleaInpainter
 MASK_MODEL = "facebook/mask2former-swin-large-coco-instance"
 # 64 suits an 80 GB GPU (A100). Lower to 32, 16 or less on smaller GPUs
 BATCH_SIZE = 64
-
-ROOT = Path(__file__).resolve().parent.parent
-OUTPUT_DIR = ROOT / "data" / "library"
-EMBEDDINGS_PATH = OUTPUT_DIR / "embeddings.npz"
-INDEX_DIR = OUTPUT_DIR / "index"
-POSES_PATH = OUTPUT_DIR / "poses.npz"
 
 
 def _filled_batches(loader, masker, inpainter, extractor, poses):
@@ -96,7 +92,7 @@ def main() -> None:
     )
     extractor.close()
     print(f"Wrote {embeddings_path}")
-    index_dir = build_scene_index(embeddings_path, INDEX_DIR)
+    index_dir = build_scene_index(embeddings_path, LIBRARY_DIR)
     print(f"Wrote {index_dir}")
     poses_path = save_pose_library(POSES_PATH, poses)
     print(f"Wrote {poses_path} ({len(poses)} poses)")
