@@ -127,6 +127,14 @@ PoseSuggestion/
 
 Each folder has its own README with details and run commands.
 
+## Sample output
+
+The pipeline on two inputs. The top row is a photo with a person, and the bottom row is a background
+only. Each row shows the input, 9 of the 200 most similar library scenes, the closest pose when there
+is a person, and the 5 suggestions kept by the greedy DPP.
+
+![Start to finish](assets/start_to_finish.png)
+
 ## Team
 
 Jeff Luong, Jesse Ingraham, Desirae Sidney, Tarun Sudabathula
