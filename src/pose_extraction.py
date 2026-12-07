@@ -9,7 +9,6 @@ import urllib.request
 from multiprocessing import get_context
 from pathlib import Path
 
-import mediapipe as mp
 import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -61,6 +60,7 @@ def _detect(pixels):
     Returns:
         np.ndarray: (33, 2) landmark x and y, or None if no pose was found.
     """
+    import mediapipe as mp   # loaded here so other files can import NAMES without MediaPipe
     result = _landmarker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels))
     if not result.pose_landmarks:
         return None

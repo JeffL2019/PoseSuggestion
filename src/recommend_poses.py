@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +8,15 @@ from pose_library import PoseLibrary
 from greedy_dpp import greedy_dpp
 
 
-def recommend_poses(query_embedding, library_dir="data/library"):
+def recommend_poses(
+    query_embedding,
+    library_dir="data/library",
+    exclude: tuple[str, str] | None = None,
+):
+    """Return diverse scene hits with their corresponding pose vectors.
+
+    Set exclude to (name, part) to omit a query photo that is also in the library.
+    """
     library_dir = Path(library_dir)
 
     # Step 1: Retrieve top 500 backgrounds
@@ -24,6 +33,9 @@ def recommend_poses(query_embedding, library_dir="data/library"):
     pose_vectors = []
 
     for hit in faiss_results:
+        if exclude == (hit["name"], hit["part"]):
+            continue
+
         pose = library.get(hit["name"], hit["part"])
 
         if pose is not None:
@@ -44,5 +56,9 @@ def recommend_poses(query_embedding, library_dir="data/library"):
         top_k=20
     )
 
-    # Step 4: Return selected poses
-    return [valid_hits[i] for i in selected_ids]
+    # Step 4: Return each selected scene hit with its corresponding pose vector
+    return [
+        {**valid_hits[i], "pose": pose_vectors[i]}
+        for i in selected_ids
+    ]
+
