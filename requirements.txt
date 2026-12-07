@@ -40,6 +40,7 @@ mediapipe==0.10.32
 # Evaluation only
 pycocotools        # mask comparison on COCO
 birder>=0.0.7      # Places365 scene classifier for the inpainting benchmark
+pytest>=7.0        # tests/
 
 # Experimentation only: diffusion inpainting and YOLO26
 diffusers==0.35.2
