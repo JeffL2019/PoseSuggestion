@@ -1,3 +1,4 @@
+
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +35,7 @@ def recommend_poses(
     for hit in faiss_results:
         if exclude == (hit["name"], hit["part"]):
             continue
+
         pose = library.get(hit["name"], hit["part"])
 
         if pose is not None:
@@ -59,3 +61,4 @@ def recommend_poses(
         {**valid_hits[i], "pose": pose_vectors[i]}
         for i in selected_ids
     ]
+
