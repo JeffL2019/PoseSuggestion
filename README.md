@@ -125,7 +125,7 @@ PoseSuggestion/
 └── requirements.txt
 ```
 
-Each folder has its own README with details and run commands.
+`data_exploration/`, `evaluation/`, and `experimentation/` each have a README describing what is inside.
 
 ## Sample output
 
