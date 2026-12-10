@@ -1,18 +1,19 @@
 """
 Suggest poses for one photo with Mask2Former, Telea, and ViT-L/16.
 
-The photo is assumed to contain a person. FAISS returns k similar scenes.
-The closest pose is the retrieved pose nearest this person. Greedy DPP
-keeps n of those same scenes. Each result includes the pose and the
-library photo's name and part.
+FAISS returns k similar scenes, and Greedy DPP keeps n of them.
+With a person in the photo, the closest pose is the retrieved pose nearest
+theirs, and DPP spreads the poses apart. With no person, there is no
+closest pose, and DPP spreads the backgrounds apart instead.
+Each result includes the pose and the library photo's name and part.
 
 Leave skip_photo empty for a new photo. Pass a library file name to drop
 that photo. Each library photo has its own file name.
 
 Usage (from the repository root):
     from baseline_pose_pipeline import suggest_poses
-    nearest, diverse = suggest_poses(image, index, labels, poses, k, n)
-    nearest, diverse = suggest_poses(image, index, labels, poses, k, n, skip_photo="photo.jpg")
+    nearest, diverse = suggest_poses(image)
+    nearest, diverse = suggest_poses(image, k=200, n=5, skip_photo="photo.jpg")
 """
 
 from __future__ import annotations
@@ -23,9 +24,11 @@ import os
 # Without this line, loading both stops the program on Windows and macOS.
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 
+import faiss
 import numpy as np
 
-from greedy_dpp import greedy_dpp
+from consts import INDEX_PATH, LABELS_PATH, POSES_PATH
+from greedy_dpp import greedy_dpp, greedy_dpp_background_only
 from pose_library import PoseLibrary
 from pose_similarity import compare_poses
 from scene_index import lookup_scene_files
@@ -36,29 +39,30 @@ MASK_MODEL = "facebook/mask2former-swin-large-coco-instance"
 
 def suggest_poses(
     image,
-    scene_index,
-    scene_labels,
-    poses_library,
-    k,
-    n,
+    scene_index=INDEX_PATH,
+    scene_labels=LABELS_PATH,
+    poses_library=POSES_PATH,
+    k=500,
+    n=20,
     skip_photo=None,
 ):
     """
     Return the closest pose and n diverse poses for one photo.
 
     Args:
-        image (Image.Image): One RGB photo that contains a person.
-        scene_index (str | Path): FAISS index file.
-        scene_labels (str | Path): Labels file for that index.
-        poses_library (str | Path): Pose library .npz file.
-        k (int): How many similar scenes to retrieve.
-        n (int): How many diverse poses to keep.
+        image (Image.Image): One RGB photo, with or without a person.
+        scene_index (str | Path): FAISS index file. Default data/library/index.faiss.
+        scene_labels (str | Path): Labels file for that index. Default data/library/labels.npz.
+        poses_library (str | Path): Pose library file. Default data/library/poses.npz.
+        k (int): How many similar scenes to retrieve. Default 500.
+        n (int): How many diverse poses to keep. Default 20.
         skip_photo (str | None): Library file name to drop. Leave empty
             when this photo is not in the library.
 
     Returns:
-        tuple: The closest result, then the diverse results in selection
-        order. Each result is a dict with pose, name, and part.
+        tuple: The closest result (None when there is no person), then the
+        diverse results in selection order. Each result is a dict with pose,
+        name, and part.
     """
     masker, inpainter, embedder, extractor = _load_models()
     try:
@@ -75,21 +79,23 @@ def suggest_poses(
         k,
         skip_photo,
     )
+    if query_pose is None:
+        return None, _diverse_backgrounds(scene_index, hits, poses, n)
     return _nearest_and_diverse(query_pose, hits, poses, n)
 
 
 def _scene_and_pose(image, masker, inpainter, embedder, extractor):
-    """Mask the person, fill the background, and read this person's pose."""
-    mask = masker([image])[0]
+    """Remove any person, encode the background, and read the pose (None if no one is there)."""
     job = extractor.start([image])
-    filled = inpainter(
-        {"image": [image], "name": ["query"], "part": ["query"]},
-        [mask],
-    )
-    embedding = embedder([filled["image"][0]])
+    mask = masker([image])[0]
+    # An empty mask means no one is in the photo, so the photo is encoded as it is
+    if mask.any():
+        image = inpainter(
+            {"image": [image], "name": ["query"], "part": ["query"]},
+            [mask],
+        )["image"][0]
+    embedding = embedder([image])
     pose = extractor.finish(job)[0]
-    if pose is None:
-        raise ValueError("No pose was found in the photo.")
     return embedding, pose
 
 
@@ -128,6 +134,15 @@ def _nearest_and_diverse(query_pose, hits, poses, n):
     selected = greedy_dpp(stacked, scores, top_k=n)
     diverse = [_result(hits[int(i)], poses[int(i)]) for i in selected]
     return nearest, diverse
+
+
+def _diverse_backgrounds(scene_index, hits, poses, n):
+    """Pick the Greedy DPP subset by background, for a photo with no person."""
+    index = faiss.read_index(str(scene_index))
+    scenes = np.stack([index.reconstruct(hit["row"]) for hit in hits])
+    scores = np.array([hit["score"] for hit in hits], dtype=np.float64)
+    selected = greedy_dpp_background_only(scenes, scores, top_k=n)
+    return [_result(hits[int(i)], poses[int(i)]) for i in selected]
 
 
 def _result(hit, pose):

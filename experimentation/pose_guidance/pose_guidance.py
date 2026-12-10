@@ -7,7 +7,12 @@ correct_pose(): steps from the user's pose to a target pose (someone in the phot
 Pose -> body states (thresholds below) -> words (REFERENCE table).
 Left/right = the person's own left/right.
 """
+import sys
+from pathlib import Path
+
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from pose_extraction import NAMES
 

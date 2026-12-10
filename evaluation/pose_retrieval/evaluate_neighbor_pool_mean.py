@@ -15,7 +15,7 @@ The run writes summary.json and curve.csv. curve.csv is one row per pool
 size. It does not draw a figure.
 
 Usage (from the repository root):
-    python evaluation/pose_retrieval/evaluate_neighbor_pool_mean.py --embeddings data/embeddings.npz --scene-index data/index.faiss --scene-labels data/labels.npz --poses-library data/poses.npz --output-dir data/neighbor_pool_mean
+    python evaluation/pose_retrieval/evaluate_neighbor_pool_mean.py --output-dir data/neighbor_pool_mean
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ from scipy import stats
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
+
+from consts import EMBEDDINGS_PATH, INDEX_PATH, LABELS_PATH, POSES_PATH
 
 from pose_similarity import JOINT_COUNT, compare_poses
 from retrieval import neighbor_pool, open_library, open_scene_index, search_matrix
@@ -290,10 +292,10 @@ def _parse_args(argv):
             "with the mean difference to every other photo."
         )
     )
-    parser.add_argument("--embeddings", type=Path, required=True)
-    parser.add_argument("--scene-index", type=Path, required=True)
-    parser.add_argument("--scene-labels", type=Path, required=True)
-    parser.add_argument("--poses-library", type=Path, required=True)
+    parser.add_argument("--embeddings", type=Path, default=EMBEDDINGS_PATH)
+    parser.add_argument("--scene-index", type=Path, default=INDEX_PATH)
+    parser.add_argument("--scene-labels", type=Path, default=LABELS_PATH)
+    parser.add_argument("--poses-library", type=Path, default=POSES_PATH)
     parser.add_argument("--output-dir", type=Path, required=True)
     return parser.parse_args(argv)
 

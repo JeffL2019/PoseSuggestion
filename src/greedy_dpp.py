@@ -1,8 +1,23 @@
+"""
+Greedy DPP reranking. Picks candidates that are relevant to the scene and different from each other.
+
+greedy_dpp() spreads the picks apart by pose, for a photo with a person.
+greedy_dpp_background_only() spreads them apart by background, for a photo with no person.
+"""
 import numpy as np
 
 
 def _quality_weighted_kernel(features, scores):
-    """Build a quality-weighted RBF kernel from candidate feature vectors."""
+    """
+    Build the DPP kernel from candidate vectors and their FAISS scores.
+
+    Args:
+        features (np.ndarray): One vector per candidate, shape (N, D).
+        scores (np.ndarray): FAISS similarity of each candidate, shape (N,).
+
+    Returns:
+        tuple: The (N, N) kernel and the number of candidates N.
+    """
     features = np.asarray(features, dtype=np.float64)
     scores = np.asarray(scores, dtype=np.float64)
     if features.ndim != 2 or features.shape[1] < 1:
@@ -28,27 +43,41 @@ def _quality_weighted_kernel(features, scores):
     )
     np.maximum(squared_distances, 0, out=squared_distances)
 
+    # Similarity from 1 (same) toward 0 (far apart). The median distance sets the scale
     distances = squared_distances[np.triu_indices(candidate_count, k=1)]
     nonzero_distances = distances[distances > 0]
     bandwidth = np.median(nonzero_distances) if nonzero_distances.size else 1.0
     similarities = np.exp(-squared_distances / bandwidth)
 
+    # Better FAISS matches get larger weights, with the best match at 1
     qualities = np.exp(scores - np.max(scores))
     kernel = qualities[:, None] * similarities * qualities[None, :]
-    kernel.flat[::candidate_count + 1] += 1e-8
+    kernel.flat[::candidate_count + 1] += 1e-8   # keeps the kernel invertible
     return kernel, candidate_count
 
 
 def _greedy_select(kernel, candidate_count, top_k):
-    """Greedily maximize the DPP volume for a precomputed kernel."""
+    """
+    Pick candidates one at a time, each time taking the one that adds the most variety.
+
+    Args:
+        kernel (np.ndarray): Kernel from _quality_weighted_kernel, shape (N, N).
+        candidate_count (int): Number of candidates N.
+        top_k (int): How many to pick.
+
+    Returns:
+        np.ndarray: Candidate indices in the order they were picked.
+    """
     selection_count = min(top_k, candidate_count)
     factor = np.zeros((candidate_count, selection_count), dtype=np.float64)
+    # How much each candidate would still add, given the picks so far
     residuals = np.diag(kernel).copy()
     selected = np.empty(selection_count, dtype=np.intp)
 
     for step in range(selection_count):
         candidate = int(np.argmax(residuals))
         pivot = residuals[candidate]
+        # Stop early once no candidate adds anything new
         if pivot <= np.finfo(np.float64).eps:
             return selected[:step]
 
@@ -56,6 +85,7 @@ def _greedy_select(kernel, candidate_count, top_k):
         if step + 1 == selection_count:
             break
 
+        # Remove what the new pick already covers from every other candidate
         projection = kernel[:, candidate] - factor[:, :step] @ factor[candidate, :step]
         factor[:, step] = projection / np.sqrt(pivot)
         residuals -= factor[:, step] ** 2
@@ -67,14 +97,17 @@ def _greedy_select(kernel, candidate_count, top_k):
 
 def greedy_dpp_background_only(background_embeddings, scores, top_k=20):
     """
-    Select relevant, diverse candidates using only background embeddings.
+    Pick candidates that are relevant and have different backgrounds.
 
-    This baseline is intended for comparison with pose-based Greedy DPP
-    reranking. It never receives or uses a pose vector. Candidate diversity is
-    measured from the provided background (scene) vectors, while FAISS scores
-    provide candidate quality/relevance.
+    Used for a photo with no person, so it never looks at a pose.
 
-    Returns candidate indices in greedy selection order.
+    Args:
+        background_embeddings (np.ndarray): Scene vector of each candidate, shape (N, 1024).
+        scores (np.ndarray): FAISS similarity of each candidate, shape (N,).
+        top_k (int): How many to keep. Default 20.
+
+    Returns:
+        np.ndarray: Candidate indices in the order they were picked.
     """
     if isinstance(top_k, bool) or not isinstance(top_k, int) or top_k < 1:
         raise ValueError(f"top_k must be a positive int. Got {top_k!r}.")
@@ -94,16 +127,23 @@ def greedy_dpp_background_only(background_embeddings, scores, top_k=20):
     return _greedy_select(kernel, candidate_count, top_k)
 
 
-# Short alias for callers that prefer the comparison name.
+# Shorter name for the same function
 greedy_dpp_background = greedy_dpp_background_only
 
 
 def greedy_dpp(pose_embeddings, scores, top_k=20):
     """
-    Select relevant, diverse poses from FAISS candidates.
+    Pick poses that are relevant and different from each other.
 
-    Pose distance defines an RBF similarity kernel; FAISS scores weight each
-    candidate's quality. Returns candidate indices in selection order.
+    Used for a photo with a person.
+
+    Args:
+        pose_embeddings (np.ndarray): Pose of each candidate, shape (N, 44).
+        scores (np.ndarray): FAISS similarity of each candidate, shape (N,).
+        top_k (int): How many to keep. Default 20.
+
+    Returns:
+        np.ndarray: Candidate indices in the order they were picked.
     """
     poses = np.asarray(pose_embeddings, dtype=np.float64)
     scores = np.asarray(scores, dtype=np.float64)
@@ -131,23 +171,27 @@ def greedy_dpp(pose_embeddings, scores, top_k=20):
     )
     np.maximum(squared_distances, 0, out=squared_distances)
 
+    # Similarity from 1 (same) toward 0 (far apart). The median distance sets the scale
     distances = squared_distances[np.triu_indices(candidate_count, k=1)]
     nonzero_distances = distances[distances > 0]
     bandwidth = np.median(nonzero_distances) if nonzero_distances.size else 1.0
     similarities = np.exp(-squared_distances / bandwidth)
 
+    # Better FAISS matches get larger weights, with the best match at 1
     qualities = np.exp(scores - np.max(scores))
     kernel = qualities[:, None] * similarities * qualities[None, :]
-    kernel.flat[::candidate_count + 1] += 1e-8
+    kernel.flat[::candidate_count + 1] += 1e-8   # keeps the kernel invertible
 
     selection_count = min(top_k, candidate_count)
     factor = np.zeros((candidate_count, selection_count), dtype=np.float64)
+    # How much each candidate would still add, given the picks so far
     residuals = np.diag(kernel).copy()
     selected = np.empty(selection_count, dtype=np.intp)
 
     for step in range(selection_count):
         candidate = int(np.argmax(residuals))
         pivot = residuals[candidate]
+        # Stop early once no candidate adds anything new
         if pivot <= np.finfo(np.float64).eps:
             return selected[:step]
 
@@ -155,6 +199,7 @@ def greedy_dpp(pose_embeddings, scores, top_k=20):
         if step + 1 == selection_count:
             break
 
+        # Remove what the new pick already covers from every other candidate
         projection = kernel[:, candidate] - factor[:, :step] @ factor[candidate, :step]
         factor[:, step] = projection / np.sqrt(pivot)
         residuals -= factor[:, step] ** 2

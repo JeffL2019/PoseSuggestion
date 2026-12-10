@@ -119,3 +119,21 @@ def test_skip_photo_drops_that_library_file(tmp_path, monkeypatch):
     assert nearest["name"] == "near.jpg"
     assert "self.jpg" not in {item["name"] for item in diverse}
     assert extractor.closed == 1
+
+
+def test_photo_without_a_person_is_spread_by_background(tmp_path, monkeypatch):
+    index_dir, poses = _library(tmp_path / "poses.npz")
+    _install(monkeypatch, None)
+
+    nearest, diverse = pipeline.suggest_poses(
+        Image.new("RGB", (8, 6)),
+        index_dir / "index.faiss",
+        index_dir / "labels.npz",
+        poses,
+        k=3,
+        n=2,
+    )
+
+    assert nearest is None
+    assert len(diverse) == 2
+    assert all(item["pose"].shape == (44,) for item in diverse)

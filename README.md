@@ -21,32 +21,15 @@ Capstone project for COMP 549 / DSCI 535, Rice University. It rebuilds and tests
 In the same pass, each original photo's pose is found with MediaPipe and saved to a pose library,
 keyed by the same photo name and zip file as the index.
 
-**Suggesting poses (per user photo).** The user's photo goes through the same mask, inpaint and
-encode steps. FAISS returns the 500 most similar library scenes, a greedy DPP keeps 20 that are
-relevant but varied, and the poses from those 20 photos are returned. Each pose also comes with
-plain-language guidance: a description of the pose if no one is in the photo, or step-by-step changes
-from the person's current pose if someone is.
+**Suggesting poses (per user photo).** The photo is encoded the same way, and FAISS returns the 500
+most similar library scenes. A greedy DPP then keeps 20 of them that are relevant but varied.
 
-## Repository structure
+- **Photo with a person.** The person is removed before encoding. The pipeline returns the
+  retrieved pose closest to the person's own pose, and the DPP picks 20 poses that differ from each other.
+- **Photo of a background only.** The photo is encoded as it is. There is no closest pose, and the
+  DPP picks 20 photos whose backgrounds differ from each other.
 
-```
-PoseSuggestion/
-├── src/                  The main pipeline: data loading, masking, inpainting, encoding, indexing
-├── data_exploration/     Pose extraction and analysis of the dataset (MediaPipe)
-├── evaluation/           Comparisons behind our design choices
-│   ├── encoder_comparison/     CNN vs. vision transformer on Places365
-│   ├── inpainting_benchmark/   Telea vs. diffusion inpainting
-│   └── mask_comparison/        Mask2Former vs. YOLO26 masks
-├── experimentation/      Alternatives we tried and set aside (diffusion inpainting, YOLO26)
-├── assets/               Images used in this README
-├── data/                 Downloaded data and outputs (not committed)
-├── MMFL_Inpainting/      Isolated adapter for MMFL text-guided inpainting
-├── PowerPaint_Inpainting/ PowerPaint v2 object-removal adapter
-├── Places365_Benchmark/  Telea and diffusion inpainting benchmark
-└── requirements.txt
-```
-
-Each folder has its own README with details and run commands.
+Each suggestion is a library photo, given by its file name and zip file, together with its pose.
 
 ## Setup
 
@@ -58,7 +41,7 @@ pip install -r requirements.txt
 ```
 
 Choose the PyTorch command for your OS and CUDA version at <https://pytorch.org/get-started/locally/>.
-On a Mac or a machine without a GPU, skip that line; `requirements.txt` installs the CPU version.
+On a Mac or a machine without a GPU, skip that line, and `requirements.txt` installs the CPU version.
 
 ## Data
 
@@ -66,30 +49,91 @@ The photos are the InstaPose-247k dataset (236,520 images), stored as ten zip fi
 Hugging Face dataset [`JeffL2019/D2KPoseDataset`](https://huggingface.co/datasets/JeffL2019/D2KPoseDataset).
 The code streams one zip at a time, so the full dataset never needs to be on disk.
 
-Everything the code writes (embeddings, the FAISS index, extracted poses) goes into `data/`.
+Everything the pipeline needs is built into `data/library/`, which is not committed:
+
+| File | Contents |
+|---|---|
+| `index.faiss` | FAISS index with one scene vector per photo |
+| `labels.npz` | Photo name and zip file of each index row |
+| `embeddings.npz` | The same scene vectors as an array |
+| `poses.npz` | One 44-number pose per photo, looked up by photo name |
+
+Building the library runs Mask2Former, Telea, ViT-L/16 and MediaPipe on every photo, so a GPU is
+strongly recommended. `BATCH_SIZE` in `src/build_library.py` is set for an 80 GB GPU (A100). Lower
+it on smaller GPUs.
 
 ## Usage
 
 Run everything from the repository root.
 
+**Build the library**
+
 ```
-python src/build_library.py                    # build the scene library and the pose library
-python data_exploration/data_exploration_main.py data
-python evaluation/encoder_comparison/compare_encoders.py data
+python src/build_library.py
 ```
 
-For a background-only reranking baseline, pass retrieved scene embeddings directly
-to the comparison DPP. This path does not read or use the pose library:
+**Suggest poses for a photo**
 
 ```python
-from greedy_dpp import greedy_dpp_background_only
+import sys
+sys.path.insert(0, "src")
 
-selected = greedy_dpp_background_only(
-    background_embeddings,  # shape (N, D), one retrieved scene per row
-    similarity_scores,      # shape (N,), one scene-relevance score per row
-    top_k=20,
-)
+from PIL import Image
+from baseline_pose_pipeline import suggest_poses
+
+if __name__ == "__main__":
+    image = Image.open("photo.jpg").convert("RGB")
+    nearest, diverse = suggest_poses(image)
+    print(nearest)   # closest pose to the person, or None if there is no person
+    print(diverse)   # 20 varied suggestions, each with pose, name, and part
 ```
+
+MediaPipe runs in separate processes, so a script that calls `suggest_poses` needs the
+`if __name__ == "__main__":` line on macOS and Windows.
+
+**Evaluations and tests**
+
+```
+python data_exploration/data_exploration_main.py data
+python evaluation/encoder_comparison/compare_encoders.py data
+python evaluation/pose_retrieval/evaluate_neighbor_pool_mean.py --output-dir data/neighbor_pool_mean
+pytest tests
+```
+
+See `evaluation/README.md` for every evaluation and its result.
+
+## Repository structure
+
+```
+PoseSuggestion/
+├── src/                  The pipeline: masking, inpainting, encoding, indexing, poses, Greedy DPP
+├── data_exploration/     Pose extraction and analysis of the dataset (MediaPipe)
+├── evaluation/           Comparisons and tests behind our design choices
+│   ├── encoder_comparison/     CNN vs. vision transformer on Places365
+│   ├── inpainting_benchmark/   Telea vs. diffusion inpainting
+│   ├── mask_comparison/        Mask2Former vs. YOLO26 masks
+│   └── pose_retrieval/         Do similar scenes suggest similar poses, and how varied is the DPP
+├── experimentation/      Alternatives we tried and set aside
+│   ├── diffusion/              Stable Diffusion inpainting
+│   ├── yolo26/                 A lighter pipeline with YOLO26 models
+│   ├── recommend_poses/        An earlier version of the online pipeline
+│   ├── scene_only_index/       Builds the scene index without the pose library
+│   └── pose_guidance/          Plain-language instructions for a suggested pose
+├── tests/                Tests for the pipeline and evaluations, using small fake data
+├── assets/               Images used in this README
+├── data/                 Downloaded data and the built library (not committed)
+└── requirements.txt
+```
+
+`data_exploration/`, `evaluation/`, and `experimentation/` each have a README describing what is inside.
+
+## Sample output
+
+The pipeline on two inputs. The top row is a photo with a person, and the bottom row is a background
+only. Each row shows the input, 9 of the 200 most similar library scenes, the closest pose when there
+is a person, and the 5 suggestions kept by the greedy DPP.
+
+![Start to finish](assets/start_to_finish.png)
 
 ## Team
 

@@ -26,11 +26,13 @@ class SceneHit(TypedDict):
         name (str): Photo file name.
         part (str): Zip file the photo came from.
         score (float): Cosine similarity, from -1 to 1. Higher is more similar.
+        row (int): Row of the photo in the index.
     """
 
     name: str
     part: str
     score: float
+    row: int
 
 
 def _load_embeddings(
@@ -175,6 +177,7 @@ def lookup_scene_files(
                     "name": str(names[label]),
                     "part": str(parts[label]),
                     "score": float(score),
+                    "row": label,
                 }
             )
         hits.append(row)

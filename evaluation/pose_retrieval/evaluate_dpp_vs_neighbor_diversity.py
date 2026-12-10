@@ -11,7 +11,7 @@ The run writes summary.json and scores.csv. summary.json includes the
 paired t-test and the sign test.
 
 Usage (from the repository root):
-    python evaluation/pose_retrieval/evaluate_dpp_vs_neighbor_diversity.py --embeddings data/embeddings.npz --scene-index data/index.faiss --scene-labels data/labels.npz --poses-library data/poses.npz --output-dir data/retrieved_pose_diversity --seed 0
+    python evaluation/pose_retrieval/evaluate_dpp_vs_neighbor_diversity.py --output-dir data/retrieved_pose_diversity --seed 0
 """
 
 from __future__ import annotations
@@ -28,6 +28,8 @@ from scipy import stats
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
+
+from consts import EMBEDDINGS_PATH, INDEX_PATH, LABELS_PATH, POSES_PATH
 
 from greedy_dpp import greedy_dpp
 from pose_similarity import compare_poses
@@ -342,10 +344,10 @@ def _parse_args(argv):
     parser = argparse.ArgumentParser(
         description="Compare DPP diversity with a random subset of neighbors."
     )
-    parser.add_argument("--embeddings", type=Path, required=True)
-    parser.add_argument("--scene-index", type=Path, required=True)
-    parser.add_argument("--scene-labels", type=Path, required=True)
-    parser.add_argument("--poses-library", type=Path, required=True)
+    parser.add_argument("--embeddings", type=Path, default=EMBEDDINGS_PATH)
+    parser.add_argument("--scene-index", type=Path, default=INDEX_PATH)
+    parser.add_argument("--scene-labels", type=Path, default=LABELS_PATH)
+    parser.add_argument("--poses-library", type=Path, default=POSES_PATH)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=0)
     return parser.parse_args(argv)
